@@ -1,0 +1,299 @@
+/*
+ * Hold to confirm. Everything a hold changes is drawn from one number, --hold-to-confirm-progress
+ * (0–1), which the component writes each frame: the ring running round the button's edge, and the
+ * icon and the words sinking further in while the outline stands still round them. Paint is locked by `data-tone` and `data-filled`, not the
+ * page theme; every colour is a token, so restyling is CSS.
+ */
+
+.hold-to-confirm {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of the button, in px; follows the shared --airflib-radius. Half its height is a pill. */
+  --hold-to-confirm-radius: var(--airflib-radius, 22px);
+
+  /* Height of the button, in px. */
+  --hold-to-confirm-height: 44px;
+
+  /* Size of the words. */
+  --hold-to-confirm-text-size: 16px;
+
+  /* The fill, the same all through a hold; follows the tone. */
+  --hold-to-confirm-fill: var(--hold-to-confirm-tone-fill);
+
+  /* Colour of the words, the icon and the ring as it fills; follows the tone and the fill. */
+  --hold-to-confirm-text: var(--hold-to-confirm-tone-text);
+
+  /* Colour of the ring's empty track round the edge: none when filled; follows the tone. */
+  --hold-to-confirm-track: var(--hold-to-confirm-tone-track);
+
+  /* How far inside the edge the ring runs, in px: inside a fill, so it shows on any page. */
+  --hold-to-confirm-ring-inset: 1.5px;
+
+  /* How far the icon and words sink the moment it is pressed: 0.97 is 3% smaller. */
+  --hold-to-confirm-press: 0.97;
+
+  /* How much further the icon and words sink as it charges, at full: 0.1 is 10% more. */
+  --hold-to-confirm-give: 0.1;
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* How full the ring is, 0–1; the component writes it while it is held. */
+  --hold-to-confirm-progress: 0;
+
+  /* Paint of the light tone, solid. */
+  --hold-to-confirm-tone-fill: #1c1c1e;
+  --hold-to-confirm-tone-text: #fff;
+
+  /* Filled, the track is the fill's own colour: only the ring shows on the edge. */
+  --hold-to-confirm-tone-track: transparent;
+
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  block-size: var(--hold-to-confirm-height);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: 18px;
+  border: 0;
+  border-radius: var(--hold-to-confirm-radius);
+  background: none;
+  color: var(--hold-to-confirm-text);
+  font: inherit;
+  font-family: var(--airflib-font, inherit);
+  font-size: var(--hold-to-confirm-text-size);
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+
+  /* The hold is the gesture: no text selection, no iOS callout, no grey flash, no zoom delay. */
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Unfilled: no fill at all; the track round the edge is its shape and the ring its charge. */
+.hold-to-confirm[data-filled="false"] {
+  /* With no fill, the ring is the edge itself. */
+  --hold-to-confirm-ring-inset: 0px;
+  --hold-to-confirm-tone-fill: transparent;
+  --hold-to-confirm-tone-text: #1c1c1e;
+  --hold-to-confirm-tone-track: rgb(0 0 0 / 14%);
+}
+
+.hold-to-confirm[data-tone="dark"] {
+  --hold-to-confirm-tone-fill: #3a3a3c;
+  --hold-to-confirm-tone-text: #fff;
+  --hold-to-confirm-tone-track: transparent;
+}
+
+.hold-to-confirm[data-tone="dark"][data-filled="false"] {
+  --hold-to-confirm-tone-fill: transparent;
+  --hold-to-confirm-tone-text: #f2f2f7;
+  --hold-to-confirm-tone-track: rgb(255 255 255 / 18%);
+}
+
+/* The fill, a layer of its own so it can draw into a point with the ring. */
+.hold-to-confirm__plate {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--hold-to-confirm-fill);
+}
+
+.hold-to-confirm:focus-visible {
+  outline: 2px solid var(--hold-to-confirm-text);
+  outline-offset: 3px;
+}
+
+.hold-to-confirm:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* The ring: drawn over the button's own edge, its path written by the component to fit it. */
+.hold-to-confirm__ring {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hold-to-confirm__track,
+.hold-to-confirm__fill {
+  fill: none;
+  stroke-width: 1.5px;
+}
+
+.hold-to-confirm__track {
+  stroke: var(--hold-to-confirm-track);
+}
+
+/* `pathLength` is 1, so the progress is the drawn share of the edge, from the top middle round.
+   In px, a user unit here: Firefox drops a unitless calc() in a dash. Its round cap would show a
+   dot at zero, so an empty ring is not drawn at all. */
+.hold-to-confirm__fill {
+  stroke: var(--hold-to-confirm-text);
+  stroke-dasharray: 1px;
+  stroke-dashoffset: calc((1 - var(--hold-to-confirm-progress)) * 1px);
+  stroke-linecap: round;
+  opacity: clamp(0, calc(var(--hold-to-confirm-progress) * 40), 1);
+}
+
+/*
+ * The outline (fill and ring) stands still under a press and a charge: only what is written on it
+ * sinks. Outline and content move on layers that never fight: the content's `scale` is the charge,
+ * written each frame, never transitioned; `transform` is the press, and going away and coming back
+ * after it confirmed; `opacity` fades. Each sits on its own layer from the start: a layer made only
+ * when the press begins re-rasterises the words, and they jump a pixel.
+ */
+.hold-to-confirm__plate,
+.hold-to-confirm__ring {
+  /* Back after it confirmed, with a little spring. */
+  transition:
+    transform 460ms cubic-bezier(0.3, 1.45, 0.5, 1),
+    opacity 260ms ease;
+  will-change: transform;
+}
+
+/* What is written on it, the icon and the words as one: it sinks with the charge. */
+.hold-to-confirm__content {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  scale: calc(1 - var(--hold-to-confirm-give) * var(--hold-to-confirm-progress));
+
+  /* Out of a press with a little spring; coming back after it confirmed, a beat after the
+     outline. */
+  transition:
+    transform 460ms cubic-bezier(0.3, 1.45, 0.5, 1),
+    opacity 280ms ease 140ms;
+  will-change: transform;
+}
+
+/* Pressed: the icon and the words sink at once, quick and without a bounce. */
+.hold-to-confirm[data-state="holding"] .hold-to-confirm__content {
+  transform: scale(var(--hold-to-confirm-press));
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.hold-to-confirm__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  margin-inline-start: -2px;
+}
+
+.hold-to-confirm__icon > svg {
+  inline-size: 16px;
+  block-size: 16px;
+  fill: currentcolor;
+}
+
+.hold-to-confirm__label {
+  padding-block-end: 1px;
+}
+
+/* Confirmed: it clicks into place, as a key settling into its detent: the icon and the words dip a
+   little further in and come straight back up, with the last heavy tick, while the outline holds;
+   then the outline (the ring, and the fill if it has one) draws into a point at its centre, fading
+   on the way, the words shrinking with it and gone before it could narrow onto them. A second
+   later it all comes back (above). Where the animations end is also the resting value here, so the
+   way back is a plain transition from it. */
+.hold-to-confirm[data-state="done"] .hold-to-confirm__plate,
+.hold-to-confirm[data-state="done"] .hold-to-confirm__ring {
+  opacity: 0;
+  transform: scale(0);
+  transition: none;
+  animation: hold-to-confirm-click 560ms;
+}
+
+.hold-to-confirm[data-state="done"] .hold-to-confirm__content {
+  opacity: 0;
+  transform: scale(0.2);
+  transition: none;
+  animation: hold-to-confirm-click-words 560ms;
+}
+
+@keyframes hold-to-confirm-click {
+  0%,
+  30% {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.3);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+@keyframes hold-to-confirm-click-words {
+  0% {
+    opacity: 1;
+    transform: scale(var(--hold-to-confirm-press));
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  12% {
+    transform: scale(calc(var(--hold-to-confirm-press) - 0.03));
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+
+  30% {
+    opacity: 1;
+    transform: scale(var(--hold-to-confirm-press));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.3);
+  }
+
+  /* Gone before the outline, drawing in on the same curve, could narrow onto it. */
+  66% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+/* For screen readers only: how to press it, and that it went through. */
+.hold-to-confirm__hint {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Still: no sinking, no drawing in and no spring; it fades away and back instead. The ring and
+   the fill still say how far it has come. */
+@media (prefers-reduced-motion: reduce) {
+  .hold-to-confirm__plate,
+  .hold-to-confirm__ring,
+  .hold-to-confirm__content,
+  .hold-to-confirm[data-state="holding"] .hold-to-confirm__plate,
+  .hold-to-confirm[data-state="holding"] .hold-to-confirm__ring,
+  .hold-to-confirm[data-state="holding"] .hold-to-confirm__content,
+  .hold-to-confirm[data-state="done"] .hold-to-confirm__plate,
+  .hold-to-confirm[data-state="done"] .hold-to-confirm__ring,
+  .hold-to-confirm[data-state="done"] .hold-to-confirm__content {
+    transform: none;
+    scale: none;
+    transition: opacity 280ms ease;
+    animation: none;
+  }
+}

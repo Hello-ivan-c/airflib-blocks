@@ -1,0 +1,36 @@
+/* Mobile search flow: only the layout of the scenario. Each component styles itself. */
+
+/* The search folds as the page scrolls under it, so it stays at the top of the page: below an app
+   bar of your own, set --mobile-search-flow-top to its height. Inside a sticky header of your own it
+   simply rides along. */
+.mobile-search-flow {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Distance from the top of the page where the search sticks: the height of an app bar of your own. */
+  --mobile-search-flow-top: 0px;
+
+  position: sticky;
+  inset-block-start: var(--mobile-search-flow-top);
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  inline-size: 100%;
+}
+
+/* The search screen is drawn outside the flow (lib/screen-layer), so this wrapper carries the shared
+   tokens to it. In an element of your own (screenRoot) it takes no part in the layout; over the
+   viewport it is a fixed layer, above the page, that lets every press through while the screen is
+   closed. */
+.mobile-search-flow__layer {
+  display: contents;
+}
+
+.mobile-search-flow__layer[data-viewport] {
+  --mobile-search-flow-layer: 50;
+
+  position: fixed;
+  inset: 0;
+  z-index: var(--mobile-search-flow-layer);
+  display: block;
+  pointer-events: none;
+}

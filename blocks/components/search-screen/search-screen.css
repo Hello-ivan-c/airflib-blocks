@@ -1,0 +1,1234 @@
+/*
+ * Search screen. A screen over its container. The panel sits around the search bar in `from`
+ * (--search-screen-panel-*, written on open and close) and runs to the bottom, where the whole
+ * screen dissolves into what is behind it. Rows slide up under the fields and melt as they go.
+ * `sheet` rises from below and follows a pull down (--search-screen-drag). `fullscreen` is an
+ * overlay of its own: it fades in where it stands, over the bar it opens from as that bar fades out
+ * (--search-screen-cross-fade), its fields card landing on the bar, and the rows grow in from below,
+ * one after another; closing, it all fades quickly. A field switch shrinks
+ * the old rows away as the new ones grow in. Paint is locked by `data-tone`, not the page theme.
+ */
+
+.search-screen {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of the fields card, in px; the radius prop sets it too, and it follows the shared --airflib-radius. */
+  --search-screen-radius: var(--airflib-radius, 20px);
+
+  /* Room above the fields in fullscreen: the device's safe area, or your app's own top inset.
+     Fullscreen keeps clear of the status bar. 80px stands in for the device's safe area: where the
+     screen meets the top of a real device, set it to env(safe-area-inset-top) or your app's value. */
+  --search-screen-safe-top: 80px;
+
+  /* Stacking level over the page while it covers the window (cover="viewport"). */
+  --search-screen-layer: 50;
+
+  /* How long fullscreen fades in, in place; fade the bar it opens from out over the same time.
+     Then the two cards cross-fade with nothing moving. */
+  --search-screen-cross-fade: 240ms;
+
+  /* Fill of the screen.
+     Paint, light: neutral greys, the screen takes no tint of its own. Field, ink and hairline come
+     from the place field, in the screen's tone. */
+  --search-screen-surface: #f2f2f2;
+
+  /* Fill of the fields card; follows the tone. */
+  --search-screen-field: var(--search-screen-field-surface);
+
+  /* Colour of names and typed text; follows the tone. */
+  --search-screen-text: var(--search-screen-field-text);
+
+  /* Colour of secondary text; follows the tone. */
+  --search-screen-muted: var(--search-screen-field-muted);
+
+  /* Hairlines between rows and fields; follows the tone. */
+  --search-screen-line: var(--search-screen-field-line);
+
+  /* Fill of the pill at the end of a row.
+     The pill is quiet ink, not a colour: it informs, it does not call. */
+  --search-screen-badge: rgb(0 0 0 / 5%);
+
+  /* Colour of the pill's text. */
+  --search-screen-badge-text: var(--search-screen-muted);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* Moves off at once and settles softly, as iOS sheets do: every frame keeps about the same share of
+     the last one's speed, so the slowing is even. (0.32, 0.72, 0, 1) kept its speed, then lost half
+     of it in one frame: that kink read as a jolt on a long sheet. */
+  --search-screen-ease: cubic-bezier(0.25, 0.9, 0.3, 1);
+  --search-screen-open-duration: 420ms;
+
+  /* A sheet rises light, its list unseen; the list fades in once the sheet has all but landed, so
+     nothing on it changes while it moves. */
+  --search-screen-sheet-list-in: 240ms ease-out 320ms;
+
+  /* Put away, a sheet is quicker than it came: the user is done with it. */
+  --search-screen-sheet-close: 300ms;
+  --search-screen-fade: 128px;
+  --search-screen-fade-top: 28px;
+
+  /* Where fullscreen's fields card lands: on its search bar, or no lower than the safe area. */
+  --search-screen-fields-top: min(
+    var(--search-screen-from-top, var(--search-screen-safe-top)),
+    var(--search-screen-safe-top)
+  );
+
+  /* A sheet opens almost to the top: just under the status bar, a peek of the page above it. */
+  --search-screen-sheet-top: max(0px, calc(var(--search-screen-safe-top) - 24px));
+  --search-screen-row-height: 64px;
+
+  /* The fields card is a place field (lib/place-field, written on the root as --search-screen-field-*):
+     the same card as the Mobile search it opens from, to the pixel. Its type sets the place names
+     too. In a page iOS Safari may zoom (no maximum-scale in its viewport), raise the field type to
+     16px: below that, it zooms into a field on focus. */
+  --search-screen-type-size: var(--search-screen-field-type);
+
+  /* The card sits the iOS margin from the panel edge; rows line up with it (marks under the search
+     icon, names where the fields' text starts), from the place field like every place row. */
+  --search-screen-head-inset: var(--search-screen-field-card-margin);
+  --search-screen-mark: var(--search-screen-field-row-mark);
+  --search-screen-row-inset: var(--search-screen-field-row-inset);
+  --search-screen-row-gap: var(--search-screen-field-row-gap);
+  --search-screen-back-size: 44px;
+  --search-screen-close-size: 52px;
+  --search-screen-rejoin-time: 170ms;
+  --search-screen-rejoin: 0ms;
+  --search-screen-row-stagger: 28ms;
+
+  /* Opening fullscreen, the rows grow in from below once the fields card is there: from how far, and
+     how late after opening or a field switch. The overlay itself never moves: a card that travels
+     onto the bar it replaces reads as a jolt. */
+  --search-screen-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --search-screen-grow-from: 12px;
+  --search-screen-grow: 320ms var(--search-screen-settle);
+  --search-screen-list-delay: 180ms;
+  --search-screen-swap-delay: 60ms;
+
+  /* Closing is short: the rows shrink away almost together, the fields fade where they are, and the
+     overlay lifts a little as it dissolves, so what lies under it comes through, not in a cut. */
+  --search-screen-leave: cubic-bezier(0.4, 0, 1, 1);
+  --search-screen-rows-leave: 40ms;
+  --search-screen-lift-away: 24px;
+  --search-screen-drag: 0px;
+
+  /* From the panel's colour at full strength to the same colour at none, eased. */
+  --search-screen-fade-stops:
+    color-mix(in srgb, var(--search-screen-surface) 0%, transparent) 0%,
+    color-mix(in srgb, var(--search-screen-surface) 3%, transparent) 19%,
+    color-mix(in srgb, var(--search-screen-surface) 10%, transparent) 34%,
+    color-mix(in srgb, var(--search-screen-surface) 22%, transparent) 47%,
+    color-mix(in srgb, var(--search-screen-surface) 39%, transparent) 59%,
+    color-mix(in srgb, var(--search-screen-surface) 58%, transparent) 71%,
+    color-mix(in srgb, var(--search-screen-surface) 78%, transparent) 83%,
+    var(--search-screen-surface) 100%;
+
+  /* A hairline and a soft lift, so the panel separates from the page under it. */
+  --search-screen-edge: rgb(0 0 0 / 10%);
+  --search-screen-lift: 0 -4px 24px rgb(0 0 0 / 8%);
+
+  position: absolute;
+  inset: 0;
+
+  /* One step above what it covers, sticky headers included; its own layers stay inside it. */
+  z-index: 1;
+  overflow: hidden;
+  isolation: isolate;
+
+  /* The whole screen, panel, edge and lift included, dissolves into whatever is behind it at the bottom. */
+  mask-image: linear-gradient(
+    to top,
+    transparent 0,
+    rgb(0 0 0 / 22%) calc(var(--search-screen-fade) * 0.17),
+    rgb(0 0 0 / 42%) calc(var(--search-screen-fade) * 0.29),
+    rgb(0 0 0 / 61%) calc(var(--search-screen-fade) * 0.41),
+    rgb(0 0 0 / 78%) calc(var(--search-screen-fade) * 0.53),
+    rgb(0 0 0 / 90%) calc(var(--search-screen-fade) * 0.66),
+    rgb(0 0 0 / 97%) calc(var(--search-screen-fade) * 0.81),
+    #000 var(--search-screen-fade)
+  );
+  color: var(--search-screen-text);
+  font-family: var(--airflib-font, inherit);
+  -webkit-font-smoothing: antialiased;
+  pointer-events: none;
+}
+
+/* Over the window: fixed, so it covers the screen however far the page has scrolled, and above the
+   page's own sticky bars. Inside a container it stays one step above what that container holds. */
+.search-screen[data-cover="viewport"] {
+  position: fixed;
+  z-index: var(--search-screen-layer);
+}
+
+/* :where keeps a default from outranking the customer's `[data-flow] .search-screen`, in dark as in light. */
+.search-screen:where([data-tone="dark"]) {
+  --search-screen-surface: #1c1c1e;
+  --search-screen-edge: rgb(255 255 255 / 10%);
+  --search-screen-lift: 0 -4px 24px rgb(0 0 0 / 40%);
+  --search-screen-badge: rgb(255 255 255 / 8%);
+  --search-screen-badge-text: var(--search-screen-muted);
+}
+
+.search-screen__panel {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--search-screen-panel-left, 0);
+  display: flex;
+  flex-direction: column;
+  inline-size: var(--search-screen-panel-width, 100%);
+  border-start-start-radius: calc(var(--search-screen-radius) + 8px);
+  border-start-end-radius: calc(var(--search-screen-radius) + 8px);
+  overflow: hidden;
+  background: var(--search-screen-surface);
+  box-shadow:
+    0 0 0 0.5px var(--search-screen-edge),
+    var(--search-screen-lift);
+  isolation: isolate;
+
+  /* Both presentations share these, so switching between them while open glides: a sheet is the
+     full-height panel lowered by --search-screen-sheet-top, fullscreen the same panel at the top.
+     Closed, the panel hides only after it has left, so a switch made while closed never shows. */
+  transition:
+    translate var(--search-screen-open-duration) var(--search-screen-ease),
+    opacity 0ms linear var(--search-screen-open-duration);
+}
+
+/* Only the panel takes touches, and only while open: around it, the page stays usable. */
+.search-screen[data-open] .search-screen__panel {
+  pointer-events: auto;
+  transition:
+    translate var(--search-screen-open-duration) var(--search-screen-ease),
+    opacity 60ms ease;
+}
+
+/* The page above a sheet: a tap there puts the sheet away. Invisible, and only while open. */
+.search-screen__dismiss {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: var(--search-screen-sheet-top);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+
+.search-screen[data-open] .search-screen__dismiss {
+  pointer-events: auto;
+}
+
+/* Sheet: below the bottom edge until opened; open, it rests under the status bar and follows the pull.
+   Going away it gathers speed smoothly and leaves at pace, rather than leaping off and crawling out. */
+.search-screen[data-presentation="sheet"] .search-screen__panel {
+  opacity: 0;
+  translate: 0 105%;
+  transition:
+    translate var(--search-screen-sheet-close) cubic-bezier(0.4, 0, 0.8, 0.45),
+    opacity 0ms linear var(--search-screen-sheet-close);
+}
+
+/* Fullscreen: an overlay of its own. Closed, it waits in place, unseen. */
+.search-screen[data-presentation="fullscreen"] .search-screen__panel {
+  opacity: 0;
+  translate: 0 0;
+  transition: none;
+}
+
+.search-screen[data-presentation="sheet"][data-open] .search-screen__panel {
+  opacity: 1;
+  translate: 0 calc(var(--search-screen-sheet-top) + var(--search-screen-drag));
+  transition:
+    translate var(--search-screen-open-duration) var(--search-screen-ease),
+    opacity 60ms ease;
+}
+
+/* Open, a switch to or from a sheet glides; opening, it fades in where it stands. */
+.search-screen[data-presentation="fullscreen"][data-open] .search-screen__panel {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    translate var(--search-screen-open-duration) var(--search-screen-ease),
+    opacity 60ms ease;
+}
+
+.search-screen[data-presentation="fullscreen"][data-moving="in"] .search-screen__panel {
+  animation: search-screen-overlay-fade var(--search-screen-cross-fade) ease both;
+}
+
+@keyframes search-screen-overlay-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* While pulled, the sheet follows the finger with no lag. */
+.search-screen[data-presentation="sheet"][data-dragging] .search-screen__panel {
+  transition: none;
+}
+
+/* Closing: as the rows leave, it lifts a little and dissolves, the fields card with it as one layer
+   over the same card on the bar below: a cross-fade with nothing blank in between. */
+.search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__panel {
+  animation:
+    search-screen-overlay-dissolve 220ms cubic-bezier(0.4, 0, 0.2, 1)
+      calc(60ms + var(--search-screen-rejoin)) both,
+    search-screen-overlay-lift 260ms cubic-bezier(0.4, 0, 0.2, 1)
+      calc(40ms + var(--search-screen-rejoin)) both;
+}
+
+/* Parted from its cross, it dissolves only once they are one drop again. */
+.search-screen[data-rejoins] {
+  --search-screen-rejoin: var(--search-screen-rejoin-time);
+}
+
+@keyframes search-screen-overlay-dissolve {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes search-screen-overlay-lift {
+  from {
+    translate: 0 0;
+  }
+
+  to {
+    translate: 0 calc(var(--search-screen-lift-away) * -1);
+  }
+}
+
+/* ── Head: grabber and the two fields ────── */
+
+/* The fields stay on top while the rows slide up under them. */
+.search-screen__head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px var(--search-screen-head-inset) 12px;
+
+  /* Cut at the screen's own edge, where the close button comes from: it never widens the scroller. */
+  overflow-x: clip;
+  background: var(--search-screen-surface);
+  touch-action: pan-x;
+  transition:
+    padding-block-start var(--search-screen-open-duration) var(--search-screen-ease),
+    translate var(--search-screen-open-duration) var(--search-screen-ease);
+}
+
+/* Below the fields, rows melt into the panel's colour as they go under; only once the list has scrolled. */
+.search-screen__head::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  block-size: var(--search-screen-fade-top);
+  background: linear-gradient(to top, var(--search-screen-fade-stops));
+  opacity: 0;
+  pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .search-screen__head::after {
+    animation: search-screen-edge-in linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 var(--search-screen-fade-top);
+  }
+}
+
+@keyframes search-screen-edge-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Fullscreen: the fields land where the search bar already is when it sits near the top, so they
+   never move; from a bar lower down, they rise only to the safe area. The grabber's row (4px and a
+   gap of 8px) is part of that. */
+.search-screen[data-presentation="fullscreen"] .search-screen__head {
+  padding-block-start: calc(var(--search-screen-fields-top) - 12px);
+}
+
+.search-screen[data-presentation="sheet"] .search-screen__head {
+  padding-block-start: 8px;
+  cursor: grab;
+}
+
+.search-screen__grabber {
+  inline-size: 40px;
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--search-screen-muted);
+  opacity: 0.5;
+  transition: opacity var(--search-screen-open-duration) var(--search-screen-ease);
+}
+
+/* Fullscreen has nothing to pull: the grabber fades, keeping its place so nothing shifts. */
+.search-screen[data-presentation="fullscreen"] .search-screen__grabber {
+  opacity: 0;
+}
+
+/* The bar: the fields card, and a round close button that slides in beside it when that is the way out. */
+.search-screen__bar {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  align-items: center;
+  column-gap: 0;
+  inline-size: 100%;
+  transition:
+    grid-template-columns var(--search-screen-open-duration) var(--search-screen-ease),
+    column-gap var(--search-screen-open-duration) var(--search-screen-ease);
+}
+
+.search-screen__bar[data-dismiss="close"] {
+  grid-template-columns: minmax(0, 1fr) var(--search-screen-close-size);
+  column-gap: 8px;
+}
+
+.search-screen__fields {
+  position: relative;
+  grid-area: 1 / 1;
+  display: grid;
+
+  /* The place field's lead: the icon at its inset, then its gap before the rows. */
+  grid-template-columns:
+    calc(
+      var(--search-screen-field-icon-inset) + var(--search-screen-field-icon) +
+        var(--search-screen-field-icon-gap)
+    )
+    minmax(0, 1fr);
+  align-items: center;
+  inline-size: 100%;
+
+  --search-screen-card-round: var(--search-screen-radius);
+
+  /* With a waist both sides are cut for the height the card has now, as the bar's (lib/use-card-waist). */
+  border-start-start-radius: var(
+    --search-screen-waist-lead,
+    var(--search-screen-card-round)
+  );
+  border-end-start-radius: var(
+    --search-screen-waist-lead,
+    var(--search-screen-card-round)
+  );
+  border-start-end-radius: var(
+    --search-screen-waist-radius,
+    var(--search-screen-card-round)
+  );
+  border-end-end-radius: var(
+    --search-screen-waist-radius,
+    var(--search-screen-card-round)
+  );
+  cursor: auto;
+
+  /* Its plate (lib/waist-plate) lies under what stands on it. */
+  isolation: isolate;
+}
+
+/* The plate, with the bar's waist cut into it as a contour (lib/waist-cut): never a picture. */
+.search-screen__surface {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* No size, at the trailing edge half way down: the cut's nought. */
+.search-screen__cut {
+  flex: none;
+  inline-size: 0;
+  block-size: 0;
+  border-radius: inherit;
+}
+
+.search-screen__plate {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--search-screen-field);
+}
+
+/* One field takes the same radius as two, up to a full pill (half its height). */
+.search-screen__bar[data-single] .search-screen__fields {
+  --search-screen-card-round: min(
+    var(--search-screen-radius),
+    var(--search-screen-field-row) / 2
+  );
+}
+
+/* The search icon and the back chevron share one place and cross-fade, so a change of way out never jumps. */
+
+/* Centred on the place field's icon, wherever its inset puts it; the back chevron's round tap area
+   is wider than the icon and reaches past it on both sides. */
+.search-screen__lead-slot {
+  display: grid;
+  place-items: center;
+  justify-self: start;
+  inline-size: var(--search-screen-back-size);
+  margin-inline-start: calc(
+    var(--search-screen-field-icon-inset) + var(--search-screen-field-icon) / 2 -
+      var(--search-screen-back-size) / 2
+  );
+}
+
+.search-screen__search-mark,
+.search-screen__back {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity var(--search-screen-open-duration) var(--search-screen-ease);
+}
+
+/* Only a picture, drawn over the back chevron when both share the place: taps go through it. */
+.search-screen__search-mark {
+  display: grid;
+  color: var(--search-screen-field-glyph);
+  pointer-events: none;
+}
+
+.search-screen__back {
+  display: grid;
+  place-items: center;
+  inline-size: var(--search-screen-back-size);
+  block-size: var(--search-screen-back-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--search-screen-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.search-screen__search-mark[data-shown],
+.search-screen__back[data-shown] {
+  opacity: 1;
+}
+
+.search-screen__back:active {
+  background: var(--search-screen-surface);
+}
+
+.search-screen__close {
+  display: grid;
+  place-items: center;
+  inline-size: var(--search-screen-close-size);
+  block-size: var(--search-screen-close-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--search-screen-field);
+  color: var(--search-screen-muted);
+  cursor: pointer;
+
+  /* Out of use it lies under the field's own end: the field parts into the two. */
+  position: absolute;
+  inset-block-start: calc(50% - var(--search-screen-close-size) / 2);
+  inset-inline-end: 0;
+  z-index: -1;
+  opacity: 0;
+  scale: 0.88;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: opacity 0ms linear var(--search-screen-rejoin-time);
+}
+
+.search-screen__close[data-shown] {
+  opacity: 1;
+  scale: 1;
+  transition: none;
+}
+
+/* One drop has no mark on it: the cross shows once the two are parting, and is gone as they join. */
+.search-screen__close-mark {
+  display: grid;
+  opacity: 0;
+  transition: opacity 70ms ease;
+}
+
+.search-screen__close[data-shown] .search-screen__close-mark {
+  opacity: 1;
+  transition: opacity 160ms ease 120ms;
+}
+
+/* Put away it goes the way it came: the two run into one, and only then does the card unfold. */
+.search-screen:not([data-open]) .search-screen__bar {
+  transition-duration: var(--search-screen-rejoin-time);
+  transition-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
+}
+
+/*
+ * The liquid between the cross and the field (lib/use-cling): their fill, under both, cut each
+ * frame to the contour of the two run together, and to nothing while they stand apart.
+ */
+.search-screen__neck {
+  position: absolute;
+  inset: calc(var(--search-screen-head-inset) * -1);
+  z-index: -1;
+  background: var(--search-screen-field);
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0ms linear var(--search-screen-rejoin-time);
+}
+
+.search-screen__bar[data-dismiss="close"] .search-screen__neck {
+  opacity: 1;
+  transition: none;
+}
+
+.search-screen__icon {
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The search glyph in the place field's size and stroke: the same mark as the bar's. */
+.search-screen__search-mark .search-screen__icon {
+  inline-size: var(--search-screen-field-icon);
+  block-size: var(--search-screen-field-icon);
+  stroke-width: var(--search-screen-field-icon-stroke);
+}
+
+.search-screen__inputs {
+  display: grid;
+}
+
+/* One row per field: it folds away whole when only one field is shown. */
+.search-screen__field-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  block-size: var(--search-screen-field-row);
+  overflow: hidden;
+  transition:
+    block-size var(--search-screen-open-duration) var(--search-screen-ease),
+    opacity 200ms ease;
+}
+
+/* The place field's hairline between the rows: from its inset to where the waist's notch begins
+   (the whole way once the notch has closed), exactly as on the bar. */
+.search-screen__field-row:first-child::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: var(--search-screen-field-line-inset) var(--search-screen-waist-depth, 0);
+  block-size: 1px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--search-screen-field-line) 45%, transparent);
+  transition: opacity 200ms ease;
+}
+
+/* One field only: the second folds away, height and all, so the card shrinks smoothly; the hairline goes with it. */
+.search-screen__field-row[data-collapsed] {
+  block-size: 0;
+  opacity: 0;
+}
+
+.search-screen__bar[data-single] .search-screen__field-row:first-child::after {
+  opacity: 0;
+}
+
+/* On its bar, a line is as tall as that bar's: whole, part folded, or the pill's one. */
+.search-screen[data-landing] .search-screen__field-row:not([data-collapsed]) {
+  block-size: var(--search-screen-landing-line, var(--search-screen-field-row));
+}
+
+/* Landing it is not seen to change shape: it takes the bar's at once, and moves on only covering it. */
+.search-screen[data-open][data-landing] .search-screen__field-row,
+.search-screen[data-open][data-landing] .search-screen__fields {
+  transition: none;
+}
+
+/* Put away, the lines take the bar's shape again before they have dissolved over it. */
+.search-screen[data-presentation="fullscreen"]:not([data-open])
+  .search-screen__field-row {
+  transition:
+    block-size 160ms var(--search-screen-ease),
+    opacity 120ms ease;
+}
+
+.search-screen__field {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-inline-size: 0;
+  block-size: 100%;
+  margin: 0;
+
+  /* The place field's text inset, as on the bar (the rows below line up with it). */
+  padding: 0 var(--search-screen-field-text-inset);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--search-screen-field-text);
+  font: inherit;
+  font-size: var(--search-screen-field-type);
+  font-weight: 500;
+  letter-spacing: -0.014em;
+  text-overflow: ellipsis;
+
+  /* Switching between one and two fields slides the text, never jumps it. */
+  transition: padding-inline-start var(--search-screen-open-duration)
+    var(--search-screen-ease);
+}
+
+/* One place to search is a plain search bar: its text follows the icon closely, as on a one-line
+   bar. A step is one of two lines, and its text stays where that line had it. */
+.search-screen[data-fields="one"] .search-screen__field {
+  padding-inline-start: 0;
+}
+
+.search-screen__field::placeholder {
+  color: var(--search-screen-muted);
+}
+
+/* A picked place rolls into its field like a drum (lib/place-fields): these are the old words,
+   laid over the field in its own type, leaving above as the new ones come up from below. */
+.search-screen__field-out {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.search-screen__field-out[data-placeholder] {
+  color: var(--search-screen-muted);
+}
+
+/* ── List ────────────────────────────────── */
+
+.search-screen__scroller {
+  flex: 1;
+
+  /* Room for the last row to rise clear of the fade at the bottom. */
+  padding-block-end: var(--search-screen-fade);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+
+  /* A phone screen: no scrollbar of its own to be cut by the rounded panel; it scrolls by touch, wheel and keys. */
+  scrollbar-width: none;
+}
+
+/* A lowered sheet keeps its last rows reachable above the bottom edge. */
+.search-screen[data-presentation="sheet"] .search-screen__scroller {
+  padding-block-end: calc(var(--search-screen-fade) + var(--search-screen-sheet-top));
+}
+
+/* Closing, the fields card stays exactly where it is (it rides against the overlay's lift) and stays
+   opaque: it dissolves only as part of the overlay, as one layer, over the same card on the bar
+   below. Fading it on its own as well would let the overlay's grey show through it for a moment. */
+.search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__bar {
+  animation: search-screen-bar-stay 260ms cubic-bezier(0.4, 0, 0.2, 1)
+    calc(40ms + var(--search-screen-rejoin)) both;
+}
+
+@keyframes search-screen-bar-stay {
+  from {
+    translate: 0 0;
+  }
+
+  to {
+    translate: 0 var(--search-screen-lift-away);
+  }
+}
+
+.search-screen__section-title {
+  margin: 0;
+  padding: 16px var(--search-screen-row-inset) 4px;
+  color: var(--search-screen-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Your own first row (`start`) fades in with the list; it brings its own spacing and look. */
+.search-screen__start {
+  animation: search-screen-row-fade 240ms ease-out both;
+}
+
+/* Rows rise in one after another, a short beat apart, whenever a new list appears. */
+.search-screen__row,
+.search-screen__lead,
+.search-screen__skeleton {
+  animation: search-screen-row-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: min(
+    calc(var(--search-screen-row-index, 0) * var(--search-screen-row-stagger)),
+    300ms
+  );
+}
+
+@keyframes search-screen-row-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+.search-screen__row,
+.search-screen__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--search-screen-row-gap);
+  inline-size: 100%;
+  min-block-size: var(--search-screen-row-height);
+  padding: 8px var(--search-screen-row-inset);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color 120ms ease;
+}
+
+/* A phone screen: rows answer a tap, never a hover (`data-pressed`: a press shown without a pointer). */
+.search-screen__row:active,
+.search-screen__lead:active,
+.search-screen__row[data-pressed],
+.search-screen__lead[data-pressed] {
+  background: var(--search-screen-field);
+}
+
+.search-screen__mark,
+.search-screen__lead-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--search-screen-mark);
+  block-size: var(--search-screen-mark);
+  border-radius: 12px;
+  background: var(--search-screen-field);
+  font-size: 22px;
+}
+
+/* The country's square flag lies small inside the tile, with a hairline so a white flag keeps its
+   edge. A solid square reads bigger than a glyph, so it is smaller than the other marks' 22px. */
+.search-screen__flag {
+  display: block;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 0.5px var(--search-screen-line);
+  object-fit: cover;
+}
+
+.search-screen__text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.search-screen__name {
+  overflow: hidden;
+  font-size: var(--search-screen-type-size);
+  font-weight: 500;
+  letter-spacing: -0.014em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* While typing, the rest of the name steps back and the typed part stays in full ink. */
+.search-screen__name[data-matched] {
+  color: var(--search-screen-muted);
+}
+
+.search-screen__match {
+  background: none;
+  color: var(--search-screen-text);
+  font-weight: 600;
+}
+
+.search-screen__country {
+  overflow: hidden;
+  color: var(--search-screen-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-screen__badge {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--search-screen-badge);
+  color: var(--search-screen-badge-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── Skeleton ────────────────────────────── */
+
+.search-screen__skeleton {
+  display: flex;
+  align-items: center;
+  gap: var(--search-screen-row-gap);
+  min-block-size: var(--search-screen-row-height);
+  padding: 8px var(--search-screen-row-inset);
+}
+
+.search-screen__skeleton-mark,
+.search-screen__skeleton-line {
+  position: relative;
+  overflow: hidden;
+  background: var(--search-screen-field);
+}
+
+.search-screen__skeleton-mark {
+  flex: none;
+  inline-size: var(--search-screen-mark);
+  block-size: var(--search-screen-mark);
+  border-radius: 12px;
+}
+
+.search-screen__skeleton-lines {
+  display: grid;
+  gap: 8px;
+}
+
+.search-screen__skeleton-line {
+  inline-size: 150px;
+  block-size: 12px;
+  border-radius: 6px;
+}
+
+.search-screen__skeleton-line[data-short] {
+  inline-size: 96px;
+  block-size: 10px;
+}
+
+/* Light passes over the stand-ins: a gradient that only moves, on the compositor. */
+.search-screen__skeleton-mark::after,
+.search-screen__skeleton-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--search-screen-surface) 70%, transparent),
+    transparent
+  );
+  translate: -100% 0;
+  animation: search-screen-shimmer 1300ms ease-in-out infinite;
+}
+
+@keyframes search-screen-shimmer {
+  to {
+    translate: 100% 0;
+  }
+}
+
+/* ── Nothing found, or the search could not answer ── */
+
+.search-screen__empty {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 64px 16px;
+  text-align: center;
+  animation: search-screen-row-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.search-screen__empty-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* What went wrong, in a line under the title; the title and the line read as one message. */
+.search-screen__empty-note {
+  max-inline-size: 280px;
+  margin: -12px 0 0;
+  color: var(--search-screen-muted);
+  font-size: var(--search-screen-type-size);
+  line-height: 1.35;
+}
+
+/* Both ways on side by side: one row, never stacked; a long label gives way with an ellipsis. */
+.search-screen__empty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+
+.search-screen__action {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+  background: var(--search-screen-field);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.search-screen__action-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-screen__action .search-screen__icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.search-screen__action[data-primary] {
+  flex: none;
+  background: var(--search-screen-text);
+  color: var(--search-screen-surface);
+}
+
+/* Keyboard focus: a ring in the screen's own ink, as across airflib; never a browser blue. */
+.search-screen :focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--search-screen-text);
+}
+
+/* Full-width rows round their ring, so it reads as a selection, not a frame. */
+.search-screen__row:focus-visible,
+.search-screen__lead:focus-visible {
+  border-radius: 14px;
+}
+
+/* The focused field's caret already shows where typing goes: no ring. */
+.search-screen .search-screen__field:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* On a field switch the old list leaves with a quick fade before the new one fades in. */
+
+/* Switching fields, the old list shrinks away in the same cell as the new one grows in. */
+.search-screen__lists {
+  display: grid;
+}
+
+/* Closing fullscreen, anything in the list without a way out of its own (an empty state) fades
+   with the rows. Only the list: the fields card above it stays until the overlay dissolves. */
+.search-screen[data-presentation="fullscreen"] .search-screen__lists {
+  transition: opacity 180ms var(--search-screen-leave);
+}
+
+.search-screen[data-presentation="fullscreen"]:not([data-open]) .search-screen__lists {
+  opacity: 0;
+}
+
+/* Opening, it is simply there: the rows bring their own entrance. */
+.search-screen[data-presentation="fullscreen"][data-open] .search-screen__lists {
+  transition: none;
+}
+
+.search-screen__list {
+  /* Every list lies in the one cell of __lists. */
+  grid-area: 1 / 1;
+}
+
+/* Opened, or switched to, the rows and titles grow in from below, one after another: after the
+   fields on opening, at once on a switch (as the old rows shrink away). */
+.search-screen__list[data-entrance="open"] {
+  --search-screen-grow-delay: var(--search-screen-list-delay);
+}
+
+.search-screen__list[data-entrance="swap"] {
+  --search-screen-grow-delay: var(--search-screen-swap-delay);
+}
+
+.search-screen__list[data-entrance="open"] .search-screen__row,
+.search-screen__list[data-entrance="open"] .search-screen__lead,
+.search-screen__list[data-entrance="open"] .search-screen__skeleton,
+.search-screen__list[data-entrance="open"] .search-screen__start,
+.search-screen__list[data-entrance="open"] .search-screen__section-title,
+.search-screen__list[data-entrance="swap"] .search-screen__row,
+.search-screen__list[data-entrance="swap"] .search-screen__lead,
+.search-screen__list[data-entrance="swap"] .search-screen__skeleton,
+.search-screen__list[data-entrance="swap"] .search-screen__start,
+.search-screen__list[data-entrance="swap"] .search-screen__section-title {
+  animation: search-screen-grow-in var(--search-screen-grow) both;
+  animation-delay: calc(
+    var(--search-screen-grow-delay) +
+      min(
+        calc(var(--search-screen-row-index, 0) * var(--search-screen-row-stagger)),
+        300ms
+      )
+  );
+}
+
+/*
+ * A sheet brings its list in with one fade of the whole list, a single layer, as it lands: while it
+ * rises nothing on it animates. The rows growing in one by one belong to fullscreen.
+ */
+.search-screen[data-presentation="sheet"] .search-screen__list[data-entrance="open"] {
+  animation: search-screen-row-fade var(--search-screen-sheet-list-in) both;
+}
+
+.search-screen[data-presentation="sheet"]
+  .search-screen__list[data-entrance="open"]
+  :is(
+    .search-screen__row,
+    .search-screen__lead,
+    .search-screen__skeleton,
+    .search-screen__start,
+    .search-screen__section-title
+  ) {
+  animation: none;
+}
+
+/* Mounted while closed, a list waits at the start of its entrance and plays it as the screen opens. */
+.search-screen:not([data-open]) .search-screen__list[data-entrance="open"],
+.search-screen:not([data-open])
+  .search-screen__list[data-entrance="open"]
+  :is(
+    .search-screen__row,
+    .search-screen__lead,
+    .search-screen__skeleton,
+    .search-screen__start,
+    .search-screen__section-title
+  ) {
+  animation-play-state: paused;
+}
+
+@keyframes search-screen-grow-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--search-screen-grow-from);
+    scale: 0.96;
+  }
+}
+
+.search-screen__list[data-leaving] {
+  z-index: 1;
+  transform-origin: 50% 0;
+  animation: search-screen-list-out 220ms ease-out both;
+  pointer-events: none;
+}
+
+@keyframes search-screen-list-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+/* Before typing (and after a field switch) the list fades in place: nothing moves under the fields. */
+.search-screen__list[data-entrance="fade"] .search-screen__row,
+.search-screen__list[data-entrance="fade"] .search-screen__lead,
+.search-screen__list[data-entrance="fade"] .search-screen__skeleton {
+  animation-name: search-screen-row-fade;
+  animation-duration: 240ms;
+}
+
+@keyframes search-screen-row-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Closing fullscreen, the rows shrink away first, almost together (the last a beat ahead). */
+.search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__row,
+.search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__lead,
+.search-screen[data-presentation="fullscreen"][data-moving="out"]
+  .search-screen__skeleton,
+.search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__start,
+.search-screen[data-presentation="fullscreen"][data-moving="out"]
+  .search-screen__section-title {
+  animation: search-screen-grow-out 180ms var(--search-screen-leave) both;
+  animation-delay: calc(
+    var(--search-screen-rows-leave) -
+      min(
+        calc(var(--search-screen-row-index, 0) * var(--search-screen-row-stagger)),
+        var(--search-screen-rows-leave)
+      )
+  );
+}
+
+@keyframes search-screen-grow-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+/* Reduced motion: it appears and goes with a fade; nothing slides, rises or shimmers. */
+@media (prefers-reduced-motion: reduce) {
+  /* Each presentation fades in place: a sheet where it rests, fullscreen at the top. */
+  .search-screen[data-presentation] .search-screen__panel {
+    translate: 0 0;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  .search-screen[data-presentation="sheet"] .search-screen__panel {
+    translate: 0 var(--search-screen-sheet-top);
+  }
+
+  .search-screen[data-presentation][data-open] .search-screen__panel {
+    translate: 0 0;
+    opacity: 1;
+    animation: none;
+  }
+
+  .search-screen[data-presentation="sheet"][data-open] .search-screen__panel {
+    translate: 0 var(--search-screen-sheet-top);
+  }
+
+  .search-screen__row,
+  .search-screen__lead,
+  .search-screen__skeleton,
+  .search-screen__empty,
+  .search-screen__skeleton-mark::after,
+  .search-screen__skeleton-line::after,
+  .search-screen__list[data-entrance] .search-screen__row,
+  .search-screen__list[data-entrance] .search-screen__lead,
+  .search-screen__list[data-entrance] .search-screen__skeleton,
+  .search-screen__list[data-entrance] .search-screen__start,
+  .search-screen__list[data-entrance] .search-screen__section-title,
+  .search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__bar,
+  .search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__row,
+  .search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__lead,
+  .search-screen[data-presentation="fullscreen"][data-moving="out"]
+    .search-screen__skeleton,
+  .search-screen[data-presentation="fullscreen"][data-moving="out"] .search-screen__start,
+  .search-screen[data-presentation="fullscreen"][data-moving="out"]
+    .search-screen__section-title {
+    animation: none;
+  }
+
+  .search-screen[data-presentation="fullscreen"][data-moving="out"]
+    .search-screen__panel {
+    animation: none;
+  }
+}

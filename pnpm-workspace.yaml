@@ -1,0 +1,6 @@
+packages:
+  - blocks
+  - tooling/*
+
+onlyBuiltDependencies:
+  - esbuild

@@ -1,0 +1,24 @@
+{
+  "name": "@airflib/test-utils",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./setup": "./src/setup.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "axe-core": "^4.11.0"
+  },
+  "peerDependencies": {
+    "vitest": "*"
+  },
+  "devDependencies": {
+    "@airflib/tsconfig": "workspace:*",
+    "vitest": "^3.2.4"
+  }
+}

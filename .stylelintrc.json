@@ -1,0 +1,19 @@
+{
+  "extends": ["stylelint-config-standard"],
+  "rules": {
+    "selector-class-pattern": [
+      "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:__[a-z0-9]+(?:-[a-z0-9]+)*)?$",
+      {
+        "message": "Use block-name or block-name__part (STANDARD 4.3)"
+      }
+    ],
+    "selector-id-pattern": null,
+    "declaration-no-important": true,
+    "selector-max-id": 0,
+    "color-named": "never",
+    "custom-property-pattern": [
+      "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      { "message": "Custom properties are kebab-case and prefixed with the block name" }
+    ]
+  }
+}

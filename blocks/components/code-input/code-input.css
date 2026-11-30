@@ -1,0 +1,791 @@
+/*
+ * Code input. One real field lies over a row of boxes: the field takes the keys, the paste and the
+ * SMS autofill, the boxes draw the characters and the focus. Paint is locked by `data-tone`, not the
+ * page theme; every look is a token, so restyling is CSS.
+ */
+
+.code-input {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of each box, in px; the radius prop sets it too.
+     A box's own corner: a flow's radius (made for its cards and sheets) would round six small boxes
+     into pills, so it does not reach them. */
+  --code-input-radius: 12px;
+
+  /* Widest a box grows, in px; on a narrow screen the boxes share the width instead. */
+  --code-input-box-width: 48px;
+
+  /* Height of a box, in px. */
+  --code-input-box-height: 56px;
+
+  /* Space between two boxes, in px. */
+  --code-input-gap: 8px;
+
+  /* Size of the dot a hidden character becomes, in px. */
+  --code-input-dot: 14px;
+
+  /* Size of a digit in its box. */
+  --code-input-digit-size: 34px;
+
+  /* Fill of an empty or filled box; follows the tone. */
+  --code-input-box: var(--code-input-tone-box);
+
+  /* Colour of the characters, "Confirmed" and "send again"; follows the tone. */
+  --code-input-text: var(--code-input-tone-text);
+
+  /* Colour of the countdown, and of the characters while the code is checked; follows the tone. */
+  --code-input-muted: var(--code-input-tone-muted);
+
+  /* Colour of a wrong code's characters; follows the tone. */
+  --code-input-error: var(--code-input-tone-error);
+
+  /* Colour of the caret, an underscore; unset, the characters' ink. */
+  --code-input-caret: var(--code-input-text);
+
+  /* Width of the caret: about a character's. */
+  --code-input-caret-width: calc(var(--code-input-digit-size) * 0.62);
+
+  /* Thickness of the caret, in px. */
+  --code-input-caret-height: 3px;
+
+  /* Colour of a right code's check; follows the tone. */
+  --code-input-success: var(--code-input-tone-success);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* How many boxes; the length prop writes it. */
+  --code-input-length: 6;
+
+  /* Paint of the light tone. */
+  --code-input-tone-box: #fff;
+  --code-input-tone-text: #1c1c1e;
+  --code-input-tone-muted: #8a8a8e;
+  --code-input-tone-error: #e5484d;
+  --code-input-tone-success: #2f9e5e;
+
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  color: var(--code-input-text);
+  font-family: var(--airflib-font, inherit);
+  -webkit-font-smoothing: antialiased;
+  text-align: center;
+}
+
+.code-input[data-tone="dark"] {
+  --code-input-tone-box: #2c2c30;
+  --code-input-tone-text: #f5f5f7;
+  --code-input-tone-muted: #98989f;
+  --code-input-tone-error: #ff6369;
+  --code-input-tone-success: #3dd68c;
+}
+
+.code-input[data-disabled] {
+  opacity: 0.45;
+}
+
+/* For screen readers only: the field's name (the boxes say what they are), and what is happening
+   to the code (the boxes show it). */
+.code-input__label,
+.code-input__said {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Boxes ───────────────────────────────── */
+
+.code-input__boxes {
+  position: relative;
+
+  /* A code reads left to right in every language. */
+  direction: ltr;
+  inline-size: 100%;
+}
+
+.code-input__cells {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(
+    var(--code-input-length),
+    minmax(0, var(--code-input-box-width))
+  );
+  justify-content: center;
+  gap: var(--code-input-gap);
+}
+
+/* Each box is an island: whatever falls in or out of it falls inside, and is clipped there. */
+.code-input__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  block-size: var(--code-input-box-height);
+  border-radius: var(--code-input-radius);
+  background: var(--code-input-box);
+  font-size: var(--code-input-digit-size);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  transition: color 320ms ease;
+}
+
+/* The characters stand over the focus that flows under them. */
+.code-input__char,
+.code-input__ghost,
+.code-input__gone {
+  z-index: 1;
+  grid-area: 1 / 1;
+}
+
+.code-input__char {
+  display: grid;
+  place-items: center;
+}
+
+.code-input__glyph,
+.code-input__dot {
+  grid-area: 1 / 1;
+}
+
+.code-input__glyph {
+  transition:
+    scale 260ms cubic-bezier(0.5, 0, 0.75, 0),
+    opacity 220ms ease,
+    filter 260ms ease;
+}
+
+/* Hidden, the character melts into a dot where it stands: it shrinks and blurs away as the dot
+   swells out of its middle, a little past its size and back. */
+.code-input__dot {
+  inline-size: var(--code-input-dot);
+  block-size: var(--code-input-dot);
+  border-radius: 50%;
+  background: currentcolor;
+  opacity: 0;
+  scale: 0.2;
+  transition:
+    scale 360ms cubic-bezier(0.3, 1.6, 0.5, 1) 90ms,
+    opacity 160ms ease 90ms;
+}
+
+/* A deleted hidden character leaves as the dot it was. */
+.code-input__gone .code-input__dot {
+  opacity: 1;
+  scale: 1;
+}
+
+.code-input__char[data-hidden] .code-input__glyph {
+  opacity: 0;
+  scale: 0.3;
+  filter: blur(3px);
+}
+
+.code-input__char[data-hidden] .code-input__dot {
+  opacity: 1;
+  scale: 1;
+}
+
+/* A character typed surfaces as from under water: the caret's underscore is the waterline, its box
+   clips what lies under it, and the character comes up through it a hair, quickly, clearing from
+   a blur. */
+.code-input__char[data-motion] {
+  overflow: hidden;
+}
+
+/* Only the way in is held (backwards): once up, the character is styled as any other, so a hidden
+   one can melt into its dot. One that is already a dot (moved along by a delete) never surfaces:
+   its digit would flash through. */
+.code-input__char[data-motion]:not([data-hidden]) .code-input__glyph {
+  animation: code-input-surface 200ms cubic-bezier(0.25, 0.6, 0.3, 1) backwards;
+}
+
+/* Characters that arrive together (a suggested code taken, a paste) surface the same way, one
+   after another, as a wave. */
+.code-input__char[data-motion="arrive"]:not([data-hidden]) .code-input__glyph {
+  animation-delay: calc(var(--code-input-order) * 55ms);
+}
+
+/* A character deleted shrinks a little and dissolves where it stood. */
+.code-input__gone {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: code-input-dissolve 220ms cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+
+/* A character the code cannot hold shows where it was typed, cannot keep its footing and slips off. */
+.code-input__ghost {
+  color: var(--code-input-muted);
+  pointer-events: none;
+  animation: code-input-slip 600ms cubic-bezier(0.55, 0, 0.75, 0.3) both;
+}
+
+/* Both lose their footing alike: a teeter one way, then a slide down out of the box, each box
+   leaning its own way (--code-input-tilt). */
+
+/* The focus: a box-sized place over the island the next key goes in, moved by the script. It holds
+   the caret, an underscore under where the character will stand, breathing softly while it waits.
+   It lies over the characters: a refused one slips off behind it, a typed one comes up from under it. */
+.code-input__focus {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--airflib-duration-fast, 160ms) ease;
+}
+
+.code-input__focus[data-shown] {
+  opacity: 1;
+}
+
+.code-input__focus::after {
+  content: "";
+  position: absolute;
+  inset-block-end: calc(50% - var(--code-input-digit-size) * 0.5);
+  inset-inline-start: 50%;
+  inline-size: var(--code-input-caret-width);
+  block-size: var(--code-input-caret-height);
+  border-radius: calc(var(--code-input-caret-height) / 2);
+  background: var(--code-input-caret);
+  translate: -50% 0;
+  animation: code-input-breathe 1.1s ease-in-out 0.4s infinite alternate;
+}
+
+/* A character it cannot hold: the caret shakes its head, "no". */
+.code-input__focus[data-no="odd"]::after {
+  animation:
+    code-input-no-odd 380ms ease-in-out,
+    code-input-breathe 1.1s ease-in-out 0.4s infinite alternate;
+}
+
+.code-input__focus[data-no="even"]::after {
+  animation:
+    code-input-no-even 380ms ease-in-out,
+    code-input-breathe 1.1s ease-in-out 0.4s infinite alternate;
+}
+
+/* A wrong code: only its characters take the error ink, and they leave with it; the boxes and the
+   caret keep their own colours. */
+.code-input[data-error] .code-input__cell {
+  color: var(--code-input-error);
+}
+
+/* A wrong code shakes the row, like a head saying no ... */
+.code-input__cells[data-shake="odd"] {
+  animation: code-input-shake-odd 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.code-input__cells[data-shake="even"] {
+  animation: code-input-shake-even 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* ... and its characters, shaken loose, slip out of their boxes as a refused letter does. */
+.code-input__cells[data-drop] .code-input__char {
+  animation: code-input-drop 560ms cubic-bezier(0.55, 0, 0.75, 0.3) both;
+  animation-delay: calc(var(--code-input-index) * 16ms);
+}
+
+/* A whole, right code takes no more keys: the focus steps aside. */
+.code-input[data-success] .code-input__focus {
+  opacity: 0;
+}
+
+/* Checked, the code takes no keys: its characters soften to the muted ink as a wave runs through
+   them. The wave is spread so each pass ends with every character at rest, where an answer that
+   came in during it takes over (WAVE_MS in lib/use-code-answer). */
+.code-input[data-checking] .code-input__cell {
+  color: var(--code-input-muted);
+}
+
+.code-input[data-checking] .code-input__char {
+  animation: code-input-wave 1s ease-in-out
+    calc(
+      var(--code-input-index) * min(90ms, 340ms / max(var(--code-input-length) - 1, 1))
+    )
+    infinite;
+}
+
+.code-input[data-checking] .code-input__focus {
+  opacity: 0;
+}
+
+/* Right: the fill the boxes run together in, cut to them by the script, wave by wave. While it runs
+   they are drawn in it alone, and each character rises away as the wave reaches its box. */
+.code-input__sheet {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: var(--code-input-box);
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.code-input__cells:not([data-merged]) .code-input__sheet {
+  visibility: hidden;
+}
+
+.code-input__cells[data-merged] .code-input__cell {
+  background: transparent;
+}
+
+.code-input[data-success] .code-input__char {
+  animation: code-input-leave 320ms cubic-bezier(0.4, 0, 0.6, 1)
+    calc(var(--code-input-index) * 30ms) forwards;
+}
+
+/* The real field: over every box, invisible, but it takes the focus, the keys and the autofill.
+   16px type, or iOS zooms the page when it is focused. */
+.code-input__field {
+  position: absolute;
+  inset: 0;
+
+  /* As wide as the row of boxes and no wider, so a tap finds the box under it. */
+  inline-size: min(
+    100%,
+    calc(
+      var(--code-input-length) * var(--code-input-box-width) +
+        (var(--code-input-length) - 1) * var(--code-input-gap)
+    )
+  );
+  block-size: 100%;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  cursor: text;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.code-input__field::selection {
+  background: transparent;
+}
+
+.code-input__field:disabled {
+  cursor: default;
+}
+
+/* A suggested code waiting: the field is a button that takes it. */
+.code-input[data-suggests] .code-input__field {
+  cursor: pointer;
+}
+
+/* Checked, it takes no keys. */
+.code-input[data-checking] .code-input__field {
+  cursor: default;
+}
+
+/* A right code takes no typing: the field leaves the pointer to whatever holds it. */
+.code-input[data-success] .code-input__field {
+  cursor: inherit;
+}
+
+/* Once to the left, once to the right, home: a head shaken "no", once. */
+@keyframes code-input-shake-odd {
+  0%,
+  100% {
+    translate: 0;
+  }
+
+  30% {
+    translate: -7px;
+  }
+
+  68% {
+    translate: 6px;
+  }
+}
+
+@keyframes code-input-shake-even {
+  0%,
+  100% {
+    translate: 0;
+  }
+
+  30% {
+    translate: -7px;
+  }
+
+  68% {
+    translate: 6px;
+  }
+}
+
+@keyframes code-input-surface {
+  0% {
+    opacity: 0;
+    translate: 0 12%;
+    scale: 0.97;
+    filter: blur(2px);
+  }
+
+  100% {
+    opacity: 1;
+    translate: 0;
+    scale: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes code-input-slip {
+  0% {
+    opacity: 0;
+    scale: 0.9;
+  }
+
+  8% {
+    opacity: 0.8;
+    scale: 1;
+  }
+
+  18% {
+    opacity: 0.8;
+    translate: 0 4%;
+    rotate: calc(var(--code-input-tilt) * -0.4deg);
+  }
+
+  100% {
+    opacity: 0;
+    translate: calc(var(--code-input-tilt) * 1.4%) 150%;
+    rotate: calc(var(--code-input-tilt) * 1.8deg);
+  }
+}
+
+@keyframes code-input-drop {
+  0% {
+    translate: 0;
+  }
+
+  12% {
+    translate: 0 4%;
+    rotate: calc(var(--code-input-tilt) * -0.4deg);
+  }
+
+  100% {
+    opacity: 0;
+    translate: calc(var(--code-input-tilt) * 1.4%) 150%;
+    rotate: calc(var(--code-input-tilt) * 1.8deg);
+  }
+}
+
+@keyframes code-input-wave {
+  0%,
+  60%,
+  100% {
+    translate: 0;
+  }
+
+  30% {
+    translate: 0 -10%;
+  }
+}
+
+@keyframes code-input-leave {
+  100% {
+    opacity: 0;
+    translate: 0 -90%;
+    filter: blur(2px);
+  }
+}
+
+/* Still: no shake (the red ink says it, and screen readers hear it), no fall, no flow. */
+@media (prefers-reduced-motion: reduce) {
+  .code-input__cells[data-shake],
+  .code-input__char[data-motion],
+  .code-input__focus::after,
+  .code-input__focus[data-no]::after,
+  .code-input[data-checking] .code-input__char {
+    animation: none;
+  }
+
+  .code-input[data-success] .code-input__char {
+    animation: code-input-fade 200ms ease forwards;
+  }
+
+  /* What falls, fades where it stands. */
+  .code-input__ghost,
+  .code-input__gone,
+  .code-input__cells[data-drop] .code-input__char {
+    animation: code-input-fade 300ms ease both;
+  }
+
+  .code-input__cell,
+  .code-input__focus,
+  .code-input__glyph,
+  .code-input__dot {
+    transition: none;
+  }
+
+  .code-input__char[data-motion]:not([data-hidden]) .code-input__glyph {
+    animation: none;
+  }
+}
+
+@keyframes code-input-breathe {
+  0%,
+  35% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes code-input-dissolve {
+  100% {
+    opacity: 0;
+    scale: 0.7;
+    filter: blur(3px);
+  }
+}
+
+@keyframes code-input-no-odd {
+  0%,
+  100% {
+    translate: -50% 0;
+  }
+
+  20%,
+  60% {
+    translate: calc(-50% - 5px) 0;
+  }
+
+  40%,
+  80% {
+    translate: calc(-50% + 5px) 0;
+  }
+}
+
+@keyframes code-input-no-even {
+  0%,
+  100% {
+    translate: -50% 0;
+  }
+
+  20%,
+  60% {
+    translate: calc(-50% - 5px) 0;
+  }
+
+  40%,
+  80% {
+    translate: calc(-50% + 5px) 0;
+  }
+}
+
+@keyframes code-input-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── Confirmed (parts/confirmed.tsx) ──────────── */
+
+/* Code input's "Confirmed": over the boxes run together, once the wave has gone through them. */
+
+.code-input-confirmed {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--code-input-text);
+  font-size: calc(var(--code-input-digit-size) * 0.62);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  pointer-events: none;
+}
+
+.code-input-confirmed__words {
+  animation: code-input-confirmed-rise 420ms cubic-bezier(0.22, 1, 0.36, 1)
+    var(--code-input-merge) both;
+}
+
+/* The check draws itself from its short stroke to its long one, just ahead of the words. */
+.code-input-confirmed__check {
+  inline-size: 1.15em;
+  block-size: 1.15em;
+  fill: none;
+  stroke: var(--code-input-success);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: code-input-confirmed-draw 460ms cubic-bezier(0.65, 0, 0.35, 1)
+    calc(var(--code-input-merge) + 60ms) forwards;
+}
+
+/* Let go: the words and the check dissolve where they stand, as a deleted character does, before
+   the boxes part. */
+.code-input-confirmed[data-leaving] .code-input-confirmed__words,
+.code-input-confirmed[data-leaving] .code-input-confirmed__check {
+  animation: code-input-confirmed-dissolve 240ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+  stroke-dashoffset: 0;
+}
+
+@keyframes code-input-confirmed-dissolve {
+  100% {
+    opacity: 0;
+    scale: 0.85;
+    filter: blur(6px);
+  }
+}
+
+@keyframes code-input-confirmed-rise {
+  0% {
+    opacity: 0;
+    translate: 0 60%;
+    filter: blur(3px);
+  }
+}
+
+@keyframes code-input-confirmed-draw {
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Still: the words and the check are simply there, and simply gone. */
+@media (prefers-reduced-motion: reduce) {
+  .code-input-confirmed__words,
+  .code-input-confirmed__check,
+  .code-input-confirmed[data-leaving] .code-input-confirmed__words,
+  .code-input-confirmed[data-leaving] .code-input-confirmed__check {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .code-input-confirmed[data-leaving] {
+    opacity: 0;
+  }
+}
+
+/* ── Send again (parts/resend.tsx) ────────────── */
+
+/* Code input's "send again": a quiet countdown, then a button in the input's ink. */
+
+.code-input-resend {
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  transition:
+    opacity 240ms ease,
+    filter 240ms ease;
+}
+
+/* Checked or right: it fades away where it stands, and back once the boxes are apart. */
+.code-input-resend[data-away] {
+  opacity: 0;
+  filter: blur(2px);
+}
+
+.code-input-resend__wait {
+  margin: 0;
+  color: var(--code-input-muted);
+  font-size: 15px;
+}
+
+.code-input-resend__time {
+  display: inline-flex;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+  vertical-align: bottom;
+}
+
+.code-input-resend__button {
+  min-block-size: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--code-input-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: scale var(--airflib-duration-fast, 160ms)
+    var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+  animation: code-input-resend-appear var(--airflib-duration-medium, 280ms) ease both;
+}
+
+.code-input-resend__button:disabled {
+  cursor: default;
+}
+
+.code-input-resend__button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--code-input-text);
+}
+
+.code-input-resend__button:active:not(:disabled) {
+  scale: 0.96;
+}
+
+/* The countdown runs down, so its digits turn the other way: the next one drops in from above. */
+.code-input-resend__note-window {
+  display: grid;
+  overflow: hidden;
+}
+
+.code-input-resend__note-line {
+  grid-area: 1 / 1;
+  white-space: pre;
+}
+
+.code-input-resend__note-line[data-roll="in"] {
+  animation: code-input-resend-count-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.code-input-resend__note-line[data-roll="out"] {
+  animation: code-input-resend-count-out 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes code-input-resend-count-in {
+  from {
+    opacity: 0;
+    translate: 0 -100%;
+  }
+}
+
+@keyframes code-input-resend-count-out {
+  to {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+@keyframes code-input-resend-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code-input-resend__button,
+  .code-input-resend__note-line[data-roll] {
+    animation: none;
+    transition: none;
+  }
+
+  .code-input-resend__note-line[data-roll="out"] {
+    display: none;
+  }
+}

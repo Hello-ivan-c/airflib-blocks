@@ -1,0 +1,248 @@
+/*
+ * Likes counter. Every digit is a column one `0` wide with a drum behind a soft window. The drum's
+ * glyphs stand at absolute positions and only the drum moves, so a tap in the middle of a roll
+ * turns it round from where it is. Nothing is measured in JavaScript.
+ */
+
+.likes-counter {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* The heart's size, in px; the number follows it, and the size prop sets it too. */
+  --likes-counter-size: 20px;
+
+  /* Colour of the heart and the number; unset, the colour of the text around it. */
+  --likes-counter-color: initial;
+
+  /* Colour of the heart once liked; unset, the same as the number. */
+  --likes-counter-liked: initial;
+
+  /* The number's size. */
+  --likes-counter-text: calc(var(--likes-counter-size) * 0.7);
+
+  /* The heart's line, in units of its 24-unit box. */
+  --likes-counter-stroke: 1.8;
+
+  /* The plate behind it under a mouse. */
+  --likes-counter-plate: color-mix(in srgb, currentcolor 10%, transparent);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  --likes-counter-roll: 480ms;
+  --likes-counter-fold: 380ms;
+  --likes-counter-stagger: 64ms;
+  --likes-counter-settle: cubic-bezier(0.22, 1.55, 0.36, 1);
+  --likes-counter-ease: var(--airflib-ease-soft, cubic-bezier(0.22, 0.8, 0.2, 1));
+
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--likes-counter-size) * 0.1);
+  min-inline-size: 44px;
+  min-block-size: max(44px, calc(var(--likes-counter-size) * 1.8));
+  padding: 0 calc(var(--likes-counter-size) * 0.5);
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--likes-counter-color, inherit);
+  font: inherit;
+  font-family: var(--airflib-font, inherit);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.likes-counter::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--likes-counter-plate);
+  opacity: 0;
+  scale: 0;
+  transition:
+    scale 200ms ease-in-out,
+    opacity 200ms ease-in-out;
+}
+
+.likes-counter:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.likes-counter:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.likes-counter__heart {
+  flex: none;
+  inline-size: var(--likes-counter-size);
+  block-size: var(--likes-counter-size);
+  overflow: visible;
+
+  /* Its weight is at its top: pressed, it gives about its middle. */
+  transform-origin: 50% 55%;
+  fill: transparent;
+  stroke: currentcolor;
+  stroke-width: var(--likes-counter-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: fill 180ms ease;
+}
+
+.likes-counter[aria-pressed="true"] .likes-counter__heart {
+  color: var(--likes-counter-liked, currentcolor);
+  fill: currentcolor;
+}
+
+.likes-counter__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Left to right whatever the page's direction: a number reads the same in both. */
+.likes-counter__count {
+  display: flex;
+  direction: ltr;
+  justify-content: flex-end;
+  block-size: var(--likes-counter-size);
+  font-size: var(--likes-counter-text);
+  letter-spacing: -0.02em;
+
+  /* A hair lower: figures sit high beside a heart whose weight is at its top. */
+  translate: 0 0.04em;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--likes-counter-size);
+  white-space: pre;
+}
+
+.likes-counter__column {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  inline-size: 0.28em;
+  text-align: center;
+}
+
+.likes-counter__column[data-wide] {
+  inline-size: auto;
+}
+
+.likes-counter__column[data-kind="digit"] {
+  inline-size: 1ch;
+  mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0%),
+    rgb(0 0 0) 22%,
+    rgb(0 0 0) 78%,
+    rgb(0 0 0 / 0%)
+  );
+}
+
+.likes-counter__column[data-motion="in"] {
+  animation: likes-counter-open var(--likes-counter-fold) var(--likes-counter-ease)
+    backwards;
+}
+
+.likes-counter__column[data-motion="out"] {
+  animation: likes-counter-close var(--likes-counter-fold) var(--likes-counter-ease)
+    forwards;
+}
+
+.likes-counter__drum {
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(var(--likes-counter-at) * -100%));
+  transition: transform var(--likes-counter-roll) var(--likes-counter-settle)
+    calc(var(--likes-counter-order) * var(--likes-counter-stagger));
+}
+
+.likes-counter__column[data-motion="in"] .likes-counter__drum {
+  animation: likes-counter-arrive var(--likes-counter-roll) var(--likes-counter-settle)
+    backwards;
+}
+
+.likes-counter__glyph {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(var(--likes-counter-glyph) * 100%);
+  block-size: 100%;
+}
+
+/* A dip that travels left to right with the stagger; two names, so each turn starts it again. */
+.likes-counter[data-turn="odd"] .likes-counter__column:not([data-motion]) {
+  animation: likes-counter-wave-odd 420ms ease-out
+    calc(var(--likes-counter-order) * var(--likes-counter-stagger));
+}
+
+.likes-counter[data-turn="even"] .likes-counter__column:not([data-motion]) {
+  animation: likes-counter-wave-even 420ms ease-out
+    calc(var(--likes-counter-order) * var(--likes-counter-stagger));
+}
+
+@media (hover: hover) {
+  .likes-counter:not(:disabled):hover::before {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .likes-counter::before,
+  .likes-counter__drum {
+    transition: none;
+  }
+
+  /* As specific as each animated state, and after it. */
+  .likes-counter[data-turn] .likes-counter__column:not([data-motion]),
+  .likes-counter__column[data-motion],
+  .likes-counter__column[data-motion] .likes-counter__drum {
+    animation: none;
+  }
+
+  .likes-counter__column[data-motion="out"] {
+    display: none;
+  }
+}
+
+@keyframes likes-counter-open {
+  from {
+    inline-size: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes likes-counter-close {
+  to {
+    inline-size: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes likes-counter-arrive {
+  from {
+    transform: translateY(calc((var(--likes-counter-at) - 1) * -100%));
+  }
+}
+
+@keyframes likes-counter-wave-odd {
+  45% {
+    opacity: 0.62;
+  }
+}
+
+@keyframes likes-counter-wave-even {
+  45% {
+    opacity: 0.62;
+  }
+}

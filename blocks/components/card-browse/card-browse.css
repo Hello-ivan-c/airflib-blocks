@@ -1,0 +1,58 @@
+/*
+ * Card browse: the one spot its deck and its row share, and the sizes and paint both follow, so
+ * the front card opens into the row in place. Each surface styles itself in parts/.
+ */
+
+.card-browse {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of every card, in px; the radius prop sets it too, and it follows the shared --airflib-radius. */
+  --card-browse-radius: var(--airflib-radius, 32px);
+
+  /* Wash of a card with no accent and no photo. */
+  --card-browse-accent: #6e7782;
+
+  /* Colour of a card's title; unset, it follows each card's accent. */
+  --card-browse-text: initial;
+
+  /* Colour of a card's line; unset, it follows each card's accent. */
+  --card-browse-muted: initial;
+
+  /* Shadow under the cards. */
+  --card-browse-shadow: rgb(0 0 0 / 10%);
+
+  /* The stage colour the cards behind and beside the front one fade toward. */
+  --card-browse-ambient: var(--airflib-surface, #ececec);
+
+  /* Width of a card in the row, and the width the deck lays its text out at. */
+  --card-browse-card-width: 280px;
+
+  /* How much smaller a card sits in the deck than in the row. */
+  --card-browse-stack-scale: 0.85;
+
+  /* Height of the deck. */
+  --card-browse-stack-height: 360px;
+
+  /* Height of the open row. */
+  --card-browse-row-height: 580px;
+
+  /* Space between the cards of the row, in px; the gap prop sets it too. */
+  --card-browse-gap: 16px;
+
+  /* How far a photo trails its card in the row. */
+  --card-browse-parallax: 60px;
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+
+  /* An open row runs past both sides. It is seen there, and counts as ink: it never scrolls the page. */
+  contain: layout;
+}
+
+/* Both surfaces in one cell: the row opens over the deck, out of its front card. */
+.card-browse > * {
+  grid-area: 1 / 1;
+}

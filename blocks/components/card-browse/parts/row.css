@@ -1,0 +1,674 @@
+/*
+ * Card browse: row.
+ *
+ * Folded, every card rests in one pose: the row's first card, or the element it opens out of
+ * (`--card-browse-row-from-*`, written by the component). Open, each card sits at (its index − the
+ * row position) card steps from the centre; the position is one custom property the drag
+ * writes, so cards, veil and photo parallax follow it without React. The glide between folded
+ * and open runs only while `data-morphing` is set: during a drag the cards follow 1:1.
+ */
+
+/* A length, so the fold reads it in px (lib/open-from). */
+@property --card-browse-row-card-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 468px;
+}
+
+.card-browse-row {
+  /* A card with no accent of its own takes the block's (written per card by lib/card-face). */
+  --card-browse-row-accent: var(--card-browse-accent);
+
+  /* The width lib/open-from reads under the row's own name: folded, every card shrinks by it. */
+  --card-browse-row-card-width: var(--card-browse-card-width);
+
+  /* The ink a card's text takes when --card-browse-text is unset: light over a photo, and on a card with no
+     photo the ink its accent needs (written per card by lib/card-face). */
+  --card-browse-row-ink: #f5f5f7;
+  --card-browse-row-ink-muted: rgb(245 245 247 / 78%);
+
+  /* The room the row takes; its cards are this tall minus the Close row. */
+  --card-browse-row-card-height: calc(var(--card-browse-row-height) - 112px);
+
+  /* How much smaller a card beside the middle is drawn. */
+  --card-browse-row-shrink: 0.08;
+
+  /* Folded under the first card, the others are drawn this much smaller still: scaled into its
+     pose their corners turn oval, and at its very size they peek out round its own. */
+  --card-browse-row-tuck: 0.93;
+
+  /* Where the row stands, in cards (written by the drag), and the glide between folded and open. */
+  --card-browse-row-pos: 0;
+  --card-browse-row-duration: var(--airflib-duration-medium, 480ms);
+  --card-browse-row-ease: var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  /* Stories: a photo change, and how far the next and last photos wait to the side. */
+  --card-browse-row-story-change: 288ms;
+  --card-browse-row-story-ease: cubic-bezier(0.33, 1, 0.68, 1);
+  --card-browse-row-story-drift: 26px;
+  --card-browse-row-segments-inset: 14px;
+  --card-browse-row-segment-height: 3px;
+  --card-browse-row-segments-in: 240ms;
+  --card-browse-row-segments-out: 140ms;
+
+  /* The folded pose: where `from` stands, written by the component. */
+  --card-browse-row-from-x: 0px;
+  --card-browse-row-from-y: 0px;
+  --card-browse-row-from-width: var(--card-browse-card-width);
+  --card-browse-row-from-height: var(--card-browse-row-card-height);
+  --card-browse-row-from-transform: translate(0);
+  --card-browse-row-from-scale: 1;
+  --card-browse-row-from-scale-y: 1;
+  --card-browse-row-from-perspective: none;
+  --card-browse-row-from-perspective-origin: 50% 50%;
+
+  /* How far text and button stand from the card's edges: more on rounder cards, so they clear
+     the corners instead of crowding them. */
+  --card-browse-row-inset: max(18px, calc(var(--card-browse-radius) * 0.55));
+
+  /* Room the button takes under the text: its height and the gap above it. */
+  --card-browse-row-action-height: 36px;
+  --card-browse-row-action-room: 0px;
+
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: var(--card-browse-row-height);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The cards and their pan; Close sits beside it, outside the list. */
+.card-browse-row__track {
+  position: absolute;
+  inset: 0;
+
+  /* The perspective `from` is seen through, so a tilted card hands over exactly. */
+  perspective: var(--card-browse-row-from-perspective);
+  perspective-origin: var(--card-browse-row-from-perspective-origin);
+  outline: none;
+  touch-action: pan-y;
+}
+
+/*
+ * The cards beside the middle are inert (their buttons wait until they are in the middle), and an
+ * inert card lets a press fall through. This strip under the cards catches it for the row, two
+ * cards out on each side, so a press on a neighbour brings it to the middle.
+ */
+.card-browse-row[data-open] .card-browse-row__track::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc((var(--card-browse-card-width) + var(--card-browse-gap)) * -2);
+}
+
+.card-browse-row[data-actions] {
+  --card-browse-row-action-room: calc(var(--card-browse-row-action-height) + 12px);
+}
+
+/* Folded into an element that shows instead: nothing of the row is drawn. */
+.card-browse-row[data-from]:not([data-open], [data-morphing]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.card-browse-row__slot {
+  --card-browse-row-rel: calc(var(--card-browse-row-i) - var(--card-browse-row-pos));
+
+  /* The photo trails only between neighbours: past the next card it stays put, so its bleed
+     (one --card-browse-parallax a side) covers the card however long the row is. */
+  --card-browse-row-trail: clamp(-1, var(--card-browse-row-rel), 1);
+  --card-browse-row-veil: 0;
+
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  inline-size: var(--card-browse-row-from-width);
+  block-size: var(--card-browse-row-from-height);
+  margin: auto;
+  opacity: 0;
+  transform: translate(var(--card-browse-row-from-x), var(--card-browse-row-from-y))
+    var(--card-browse-row-from-transform);
+
+  /* A filter, not box-shadow: painted from what is inside, so it follows the card. */
+  filter: drop-shadow(0 6px 14px var(--card-browse-shadow));
+
+  /* Own layers from the start: promoting them mid-glide is what stutters. A card relays out
+     only itself while it grows, never the row around it. */
+  will-change: transform;
+  contain: layout style;
+}
+
+/*
+ * Only the first card changes size, to hand over exactly. The others are always laid out open and
+ * scaled into its pose: hidden under it there, they spare a layout each of every frame, which is
+ * what Safari dropped frames on.
+ */
+.card-browse-row__slot:not([data-cover]) {
+  inline-size: var(--card-browse-card-width);
+  block-size: var(--card-browse-row-card-height);
+  transform: translate(var(--card-browse-row-from-x), var(--card-browse-row-from-y))
+    var(--card-browse-row-from-transform)
+    scale(var(--card-browse-row-from-scale), var(--card-browse-row-from-scale-y))
+    scale(var(--card-browse-row-tuck));
+}
+
+/* The first card is the one the row folds into: it stays whole, on top. */
+.card-browse-row__slot[data-cover] {
+  z-index: 6;
+  opacity: 1;
+}
+
+/*
+ * Cards are placed by the size they are drawn at, so the gap seen is the gap set, between every
+ * two: a step is a shrunk card and the gap, and the one step that touches the full-size card in
+ * the middle is half the shrink longer (the trail runs from -1 to 1 across exactly that step).
+ */
+.card-browse-row[data-open] .card-browse-row__slot {
+  --card-browse-row-veil: calc(min(abs(var(--card-browse-row-rel)), 1) * 0.3);
+
+  inline-size: var(--card-browse-card-width);
+  block-size: var(--card-browse-row-card-height);
+  opacity: 1;
+  transform: translateX(
+      calc(
+        var(--card-browse-row-rel) *
+          (
+            var(--card-browse-card-width) * (1 - var(--card-browse-row-shrink)) +
+              var(--card-browse-gap)
+          ) +
+          var(--card-browse-row-trail) * var(--card-browse-card-width) *
+          var(--card-browse-row-shrink) / 2
+      )
+    )
+    scale(
+      calc(1 - min(abs(var(--card-browse-row-rel)), 1) * var(--card-browse-row-shrink))
+    );
+}
+
+/*
+ * Opening: the cards leave from under the first one and only show once they have almost
+ * arrived, so nothing ghosts across the row.
+ */
+.card-browse-row[data-open][data-morphing] .card-browse-row__slot {
+  transition:
+    transform var(--card-browse-row-duration) var(--card-browse-row-ease),
+    inline-size var(--card-browse-row-duration) var(--card-browse-row-ease),
+    block-size var(--card-browse-row-duration) var(--card-browse-row-ease),
+    --card-browse-row-veil var(--card-browse-row-duration) var(--card-browse-row-ease),
+    opacity calc(var(--card-browse-row-duration) * 0.35) ease-out
+      calc(var(--card-browse-row-duration) * 0.25);
+}
+
+/*
+ * Folding mirrors opening: the cards that slid out from under the first one slide back under it,
+ * into the very pose it folds into, the farther ones beneath the nearer, so none crosses another.
+ * Each stays solid on the way and fades once it is all but hidden, well before it lands: five
+ * shadows piled under one card darken it, and going at the landing they read as a flicker.
+ */
+.card-browse-row[data-folding]:not([data-open]) .card-browse-row__slot {
+  z-index: calc(5 - round(abs(var(--card-browse-row-rel))));
+  opacity: 0;
+  transform: translate(var(--card-browse-row-from-x), var(--card-browse-row-from-y))
+    var(--card-browse-row-from-transform)
+    scale(var(--card-browse-row-from-scale), var(--card-browse-row-from-scale-y))
+    scale(var(--card-browse-row-tuck));
+  transition:
+    transform var(--card-browse-row-duration) var(--card-browse-row-ease),
+    opacity calc(var(--card-browse-row-duration) * 0.35) ease-in-out
+      calc(var(--card-browse-row-duration) * 0.36);
+}
+
+/* The first card folds back into where it opened from, whole, and hands over there. */
+.card-browse-row[data-folding]:not([data-open]) .card-browse-row__slot[data-cover] {
+  z-index: 6;
+  inline-size: var(--card-browse-row-from-width);
+  block-size: var(--card-browse-row-from-height);
+  opacity: 1;
+  transform: translate(var(--card-browse-row-from-x), var(--card-browse-row-from-y))
+    var(--card-browse-row-from-transform);
+  transition:
+    transform var(--card-browse-row-duration) var(--card-browse-row-ease),
+    inline-size var(--card-browse-row-duration) var(--card-browse-row-ease),
+    block-size var(--card-browse-row-duration) var(--card-browse-row-ease),
+    --card-browse-row-veil var(--card-browse-row-duration) var(--card-browse-row-ease);
+}
+
+/*
+ * Folding from far along the row, the first card is off to the side. It does not fly back: it
+ * takes the folded pose at once, hidden, and appears there over the card that fades in the middle.
+ */
+.card-browse-row[data-folding][data-away]:not([data-open])
+  .card-browse-row__slot[data-cover] {
+  transition: none;
+  animation: card-browse-row-cover-return calc(var(--card-browse-row-duration) * 0.6)
+    var(--card-browse-row-ease);
+}
+
+@keyframes card-browse-row-cover-return {
+  0% {
+    opacity: 0;
+  }
+}
+
+.card-browse-row__track:focus-visible .card-browse-row__slot[data-current]::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: 5;
+  border-radius: calc(var(--card-browse-radius) + 3px);
+  box-shadow:
+    0 0 0 2px var(--airflib-surface, #ececec),
+    0 0 0 4px var(--airflib-text, #1d1d1f);
+  pointer-events: none;
+}
+
+.card-browse-row__card {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+
+  /* A hairline edge drawn over the card, not a border: a border would push everything inside
+     the card off its insets by its own width. */
+  outline: 0.5px solid rgb(0 0 0 / 20%);
+  outline-offset: -0.5px;
+  border-radius: var(--card-browse-radius);
+
+  /* clip-path antialiases cleaner than overflow alone while the card is tilted. */
+  clip-path: inset(0 round var(--card-browse-radius));
+  isolation: isolate;
+  backface-visibility: hidden;
+  color: var(--card-browse-text, var(--card-browse-row-ink));
+  background: var(--card-browse-row-accent);
+}
+
+.card-browse-row[data-open] .card-browse-row__card {
+  cursor: grab;
+}
+
+/* Opaque wash toward the stage; overscan so it covers the radius antialias. */
+.card-browse-row__card::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: 3;
+  border-radius: calc(var(--card-browse-radius) + 2px);
+  background: var(--card-browse-ambient);
+  opacity: var(--card-browse-row-veil);
+  pointer-events: none;
+}
+
+/*
+ * Folding, every veil eases off from where it was, over the whole fold: a card beside the middle
+ * loses its shade as it tucks away, never at once, and the row heading back to its first card
+ * (folding from further along) never shades the card that was in the middle.
+ */
+.card-browse-row[data-folding]:not([data-open]) .card-browse-row__card::after {
+  opacity: 0;
+  transition: opacity var(--card-browse-row-duration) var(--card-browse-row-ease);
+}
+
+.card-browse-row__photo {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--card-browse-parallax) * -1);
+  border-radius: calc(var(--card-browse-radius) - 1px);
+  background-color: var(--card-browse-row-accent);
+
+  /* A card with no photo shows this wash. The photo itself is a url on the element's own style
+     (lib/card-face), which replaces it: nothing here may read the photo through a variable. */
+  background-image: radial-gradient(
+    120% 90% at 28% 18%,
+    color-mix(in srgb, var(--card-browse-row-accent) 90%, #fff),
+    var(--card-browse-row-accent) 52%,
+    color-mix(in srgb, var(--card-browse-row-accent) 45%, #111)
+  );
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* The light sheen over the photo. */
+.card-browse-row__photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(165deg, rgb(255 255 255 / 10%), transparent 42%);
+}
+
+.card-browse-row[data-open] .card-browse-row__photo {
+  transform: translateX(
+    calc(var(--card-browse-row-trail) * var(--card-browse-parallax) * -1)
+  );
+}
+
+/*
+ * Stories (lib/card-stories): the card's photos lie over its own, in the same place and moving
+ * with the same parallax; the one shown is opaque, the others wait just to either side, faded out,
+ * so a change is a fade with a slight sideways drift.
+ */
+.card-browse-row__story {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--card-browse-parallax) * -1);
+  z-index: 0;
+  border-radius: calc(var(--card-browse-radius) - 1px);
+
+  /* The photo itself is a url on the element's own style (lib/card-stories). */
+  background: center / cover no-repeat;
+  opacity: 0;
+  translate: var(--card-browse-row-story-drift) 0;
+  transition:
+    opacity var(--card-browse-row-story-change) var(--card-browse-row-story-ease),
+    translate var(--card-browse-row-story-change) var(--card-browse-row-story-ease);
+}
+
+.card-browse-row__story[data-at="before"] {
+  translate: calc(var(--card-browse-row-story-drift) * -1) 0;
+}
+
+.card-browse-row__story[data-at="now"] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.card-browse-row[data-open] .card-browse-row__story {
+  transform: translateX(
+    calc(var(--card-browse-row-trail) * var(--card-browse-parallax) * -1)
+  );
+}
+
+/* One segment a photo, along the top: what has shown is full, the one showing fills in its time. */
+.card-browse-row__segments {
+  position: absolute;
+  opacity: 0;
+  transition: opacity var(--card-browse-row-segments-out) ease-out;
+
+  /* Clear of the rounded corners at any radius, and in line with the card's text below. */
+  inset-block-start: max(
+    var(--card-browse-row-segments-inset),
+    var(--card-browse-radius) * 0.5
+  );
+  inset-inline: var(--card-browse-row-inset);
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+/* Open and at rest, the segments come in once the row has settled; folding, they go first. */
+.card-browse-row[data-open]:not([data-morphing]) .card-browse-row__segments {
+  opacity: 1;
+  transition: opacity var(--card-browse-row-segments-in) ease-out;
+}
+
+.card-browse-row__segment {
+  flex: 1;
+  block-size: var(--card-browse-row-segment-height);
+  overflow: hidden;
+  border-radius: calc(var(--card-browse-row-segment-height) / 2);
+  background: rgb(255 255 255 / 30%);
+}
+
+.card-browse-row__segment-fill {
+  display: block;
+  block-size: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.card-browse-row__segment[data-state="done"] .card-browse-row__segment-fill,
+.card-browse-row__segment-fill[data-still] {
+  transform: none;
+}
+
+.card-browse-row__segment[data-state="now"] .card-browse-row__segment-fill[style] {
+  animation: card-browse-row-segment linear forwards;
+}
+
+/* Held (a finger on the card, or a card not in the middle): the segment stops where it is. */
+.card-browse-row__segment[data-state="now"] .card-browse-row__segment-fill[data-paused] {
+  animation-play-state: paused;
+}
+
+@keyframes card-browse-row-segment {
+  to {
+    transform: none;
+  }
+}
+
+/* The card's outer thirds: a tap on the left goes back, on the right goes on. */
+.card-browse-row__story-edge {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  inline-size: 30%;
+}
+
+.card-browse-row__story-edge[data-side="back"] {
+  inset-inline-start: 0;
+}
+
+.card-browse-row__story-edge[data-side="on"] {
+  inset-inline-end: 0;
+}
+
+/* The tapped edge glows for a moment, soft white from that side. */
+.card-browse-row__story-glow {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  inline-size: 60%;
+  pointer-events: none;
+  background: linear-gradient(to right, rgb(255 255 255 / 12%), transparent);
+  opacity: 0;
+  transform-origin: left center;
+  animation: card-browse-row-glow 600ms ease-out;
+}
+
+.card-browse-row__story-glow[data-side="on"] {
+  inset-inline-end: 0;
+  background: linear-gradient(to left, rgb(255 255 255 / 12%), transparent);
+  transform-origin: right center;
+}
+
+@keyframes card-browse-row-glow {
+  0% {
+    scale: 0.4 1;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  35% {
+    scale: 1 1;
+  }
+}
+
+.card-browse-row__body {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  z-index: 2;
+
+  /* Laid out at the open width and scaled to the folded one, so the lines never re-wrap. Folded,
+     it also sinks by the button's room, so the text sits where the folded card's text sits and
+     the button waits below the edge: opening lifts the text and shows the button, by transform. */
+  inline-size: var(--card-browse-card-width);
+  transform: translateY(
+      calc(var(--card-browse-row-action-room) * var(--card-browse-row-from-scale))
+    )
+    scale(var(--card-browse-row-from-scale));
+  transform-origin: left bottom;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 56px var(--card-browse-row-inset)
+    calc(var(--card-browse-row-inset) + var(--card-browse-row-action-room));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-browse-row-accent) 0%, transparent) 0%,
+    color-mix(in srgb, var(--card-browse-row-accent) 38%, transparent) 48%,
+    color-mix(in srgb, var(--card-browse-row-accent) 72%, transparent) 100%
+  );
+}
+
+.card-browse-row[data-open] .card-browse-row__body {
+  transform: none;
+}
+
+/* Opening or folding, every card's picture and text glide between the open and the folded pose. */
+.card-browse-row[data-morphing] .card-browse-row__photo,
+.card-browse-row[data-morphing] .card-browse-row__body {
+  transition: transform var(--card-browse-row-duration) var(--card-browse-row-ease);
+}
+
+/* Scaled whole with its card, the text of the others only sinks by the button's room. */
+.card-browse-row:not([data-open])
+  .card-browse-row__slot:not([data-cover])
+  .card-browse-row__body {
+  transform: translateY(var(--card-browse-row-action-room));
+}
+
+/* The first card coming back from far along the row appears already at rest: nothing slides inside it. */
+.card-browse-row[data-folding][data-away]:not([data-open])
+  .card-browse-row__slot[data-cover]
+  .card-browse-row__photo,
+.card-browse-row[data-folding][data-away]:not([data-open])
+  .card-browse-row__slot[data-cover]
+  .card-browse-row__body {
+  transition: none;
+}
+
+.card-browse-row__action {
+  position: absolute;
+  inset-inline: var(--card-browse-row-inset) auto;
+  inset-block-end: var(--card-browse-row-inset);
+  min-block-size: var(--card-browse-row-action-height);
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 94%);
+  color: #1d1d1f;
+
+  /* The size of the line above it, a little heavier: a label, not a second title. */
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  translate: 0 6px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * The button shows once the card has opened, and leaves first when it folds: folding, it only
+ * fades where it is and never drops back to its waiting place.
+ */
+.card-browse-row[data-folding] .card-browse-row__action {
+  translate: none;
+  transition: opacity calc(var(--card-browse-row-duration) * 0.2) ease-out;
+}
+
+.card-browse-row[data-open] .card-browse-row__action {
+  opacity: 1;
+  translate: none;
+}
+
+.card-browse-row[data-open][data-morphing] .card-browse-row__action {
+  transition:
+    opacity calc(var(--card-browse-row-duration) * 0.4) ease-out
+      calc(var(--card-browse-row-duration) * 0.55),
+    translate calc(var(--card-browse-row-duration) * 0.4) var(--card-browse-row-ease)
+      calc(var(--card-browse-row-duration) * 0.55);
+}
+
+.card-browse-row[data-open] .card-browse-row__action:active {
+  scale: 0.96;
+  transition: scale 70ms ease-out;
+}
+
+/* Read out as the row moves; never seen. */
+.card-browse-row__status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.card-browse-row__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.card-browse-row__description {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.35;
+  color: var(--card-browse-muted, var(--card-browse-row-ink-muted));
+}
+
+/* Over the open card, flush with its right edge, in the band the row keeps above it: never in a
+   corner of whatever holds the row, where that page's own buttons may sit. */
+.card-browse-row__close {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(50% - var(--card-browse-card-width) / 2);
+  z-index: 20;
+  min-block-size: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--airflib-text, #1d1d1f) 8%, transparent);
+  color: var(--airflib-text, #1d1d1f);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  scale: 0.9;
+  transition:
+    opacity var(--card-browse-row-duration) var(--card-browse-row-ease),
+    scale var(--card-browse-row-duration) var(--card-browse-row-ease);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card-browse-row[data-open] .card-browse-row__close {
+  opacity: 1;
+  pointer-events: auto;
+  scale: 1;
+}
+
+/* Pressed: a small, quick scale, like the other press targets. Escape sets the same state. */
+.card-browse-row[data-open] .card-browse-row__close:active,
+.card-browse-row[data-open] .card-browse-row__close[data-pressed] {
+  scale: 0.94;
+  transition-duration: 70ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-browse-row__close {
+    transition: none;
+  }
+
+  /* A photo turned at a tap fades in where it stands: no sideways drift. */
+  .card-browse-row__story[data-at] {
+    translate: none;
+    transition-property: opacity;
+  }
+}

@@ -1,0 +1,184 @@
+/*
+ * Word reel. One word in big type, and all of it the button. Rolling, a column of words moves
+ * through the window (--word-reel-offset, in words, written each frame) and eases to a stop on the
+ * one picked. `data-direction="down"` (default) runs the column backwards, so words come in from
+ * the top and leave downwards, fading at both edges like a drum's. `bare` keeps only the window,
+ * in the type of whatever holds it.
+ */
+
+.word-reel {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of the keyboard focus ring, in px; follows the shared --airflib-radius. */
+  --word-reel-radius: var(--airflib-radius, 20px);
+
+  /* Colour of the word and of the focus ring. */
+  --word-reel-text: var(--airflib-text, #1d1d1f);
+
+  /* Size of the word. */
+  --word-reel-size: 56px;
+
+  /* How far the word sinks while pressed, as a scale. */
+  --word-reel-pressed-scale: 0.96;
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* Each word's line: tall enough that even a long descender of the word above ends inside its own
+     line, so nothing of it ever shows in the window. */
+  --word-reel-line: 1.6em;
+
+  /* A hairline above the line, and the soft entry inside the line's empty top, before the letters. */
+  --word-reel-bleed: 0.08em;
+  --word-reel-entry: 0.3em;
+
+  /* Below the word, the room it fades through. */
+  --word-reel-tail: 0.2em;
+  --word-reel-offset: 0;
+  --word-reel-count: 1;
+
+  display: grid;
+  justify-items: center;
+  color: var(--word-reel-text);
+  font-family: var(--airflib-font, inherit);
+}
+
+.word-reel[data-bare] {
+  --word-reel-tail: var(--word-reel-bleed);
+
+  display: flex;
+  align-items: center;
+  color: inherit;
+}
+
+/*
+ * The window is the line plus a soft edge above and a tail below, under a fixed mask: the clip never
+ * changes between rolling and rest, so landing never snaps, and descenders are never cut.
+ */
+.word-reel__window {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: calc(
+    var(--word-reel-line) + var(--word-reel-bleed) + var(--word-reel-tail)
+  );
+  padding-block-start: var(--word-reel-bleed);
+  overflow: hidden;
+  font-size: var(--word-reel-size);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: var(--word-reel-line);
+  text-align: center;
+
+  /* An incoming word fades in through the empty space above the letters (the line's top 0.3em),
+     so it glides in rather than appearing at a hard edge; the word above stays out of the window.
+     It fades out again just past its line, before the next word's letters begin. */
+  mask-image: linear-gradient(
+    transparent var(--word-reel-bleed),
+    #000 calc(var(--word-reel-bleed) + var(--word-reel-entry)),
+    #000 calc(var(--word-reel-bleed) + var(--word-reel-line) * 0.8),
+    transparent calc(var(--word-reel-bleed) + var(--word-reel-line) + 0.15em)
+  );
+}
+
+/* Bare, the word takes the type of what holds it, tracking included, so a field showing the same
+   word in place of the reel shows it exactly where and as the reel did. */
+.word-reel[data-bare] .word-reel__window {
+  flex: 1;
+  margin-block: calc(var(--word-reel-bleed) * -1);
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+}
+
+.word-reel__reel {
+  display: grid;
+  translate: 0 calc(var(--word-reel-offset) * var(--word-reel-line) * -1);
+}
+
+.word-reel[data-direction="down"] .word-reel__reel {
+  translate: 0
+    calc((var(--word-reel-count) - var(--word-reel-offset)) * var(--word-reel-line) * -1);
+}
+
+.word-reel__item {
+  block-size: var(--word-reel-line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The drum is the button: pressed, it gives under the finger. */
+.word-reel__press {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--word-reel-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+
+  /* The pressed state below is the tap feedback, so the grey browser flash goes,
+     and double-tap zoom stops delaying taps: quick taps are how it is spun up. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: scale var(--airflib-duration-medium, 360ms)
+    var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+/* `data-pressed`: a press shown without a pointer (a keyboard shortcut, a scripted demo). */
+.word-reel__press:active,
+.word-reel__press[data-pressed] {
+  scale: var(--word-reel-pressed-scale);
+
+  /* Down at once, as a finger goes; the release takes the slower way back. */
+  transition-duration: 90ms;
+}
+
+/* Sunk, it still takes the press where it stood: a tap at the very edge is never lost. */
+.word-reel__press:active::after {
+  position: absolute;
+  inset: calc((1 - 1 / var(--word-reel-pressed-scale)) * 50%);
+  content: "";
+}
+
+/* Keyboard focus: an ink ring with a gap, following the reel's shape, as across airflib. */
+.word-reel__press:focus-visible {
+  outline: 2px solid var(--word-reel-text);
+  outline-offset: 2px;
+}
+
+.word-reel__status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .word-reel {
+    --word-reel-text: var(--airflib-text, #f5f5f7);
+  }
+}
+
+[data-theme="dark"] .word-reel {
+  --word-reel-text: var(--airflib-text, #f5f5f7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word-reel__press {
+    transition: none;
+  }
+}

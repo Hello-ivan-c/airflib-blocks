@@ -1,0 +1,517 @@
+/*
+ * Mobile search. Scroll scrubs --mobile-search-progress 0→1: the card
+ * shortens, the waist closes, rows fade out and the summary fades in. One line or two is one more
+ * number, --mobile-search-line-mix: at 1 the second line has folded away.
+ */
+
+@property --mobile-search-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --mobile-search-strain {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --mobile-search-fold-mix {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.mobile-search {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of the card, in px (the radius prop sets it too). */
+  --mobile-search-radius: 24px;
+
+  /* Widest the card grows. */
+  --mobile-search-max-width: 370px;
+
+  /* Distance from the top where it sticks: the height of an app bar of your own. */
+  --mobile-search-top: 0px;
+
+  /* Fill of the card; follows the tone.
+     Paint and type of a place field (lib/place-field, written on the root as --mobile-search-field-*),
+     the same as Search screen's fields, so the bar and the screen it opens into match to the pixel.
+     Locked by tone, never the page's theme. The glyph ink also paints the folded summary. */
+  --mobile-search-surface: var(--mobile-search-field-surface);
+
+  /* Colour of a value; follows the tone. */
+  --mobile-search-text: var(--mobile-search-field-text);
+
+  /* Colour of an empty field's label; follows the tone. */
+  --mobile-search-muted: var(--mobile-search-field-muted);
+
+  /* Colour of the typed hints; the same as an empty field's label unless set. */
+  --mobile-search-hint: var(--mobile-search-muted);
+
+  /* Colour of the search icon and of the folded pill's words; follows the tone. */
+  --mobile-search-glyph: var(--mobile-search-field-glyph);
+
+  /* Hairline between the two fields; follows the tone. */
+  --mobile-search-line: var(--mobile-search-field-line);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* Geometry */
+  --mobile-search-radius-right: var(--mobile-search-radius);
+
+  /* A full pill at most: past that a browser would shrink every corner, the notched side's too. */
+  --mobile-search-radius-left: min(
+    var(--mobile-search-radius),
+    var(--mobile-search-scrubbed-height) / 2
+  );
+  --mobile-search-expanded-height: 113px;
+  --mobile-search-folded-height: 56px;
+
+  /* Waist = plate corners + tip fillet; closes by depth only (see waistCut). */
+  --mobile-search-progress: 0;
+
+  /*
+   * Mid handoff: rows are gone by 0.44, the pill starts at 0.5. The short gap in between
+   * keeps the two texts from ever being readable on top of each other.
+   */
+  --mobile-search-open-fade: max(
+    var(--mobile-search-line-mix),
+    clamp(0, calc((0.44 - var(--mobile-search-progress)) / 0.44), 1)
+  );
+  --mobile-search-summary-fade: min(
+    1 - var(--mobile-search-line-mix),
+    clamp(0, calc((var(--mobile-search-progress) - 0.5) / 0.5), 1)
+  );
+
+  /* Current notch depth: useFoldScrub writes the eased value each frame; this is the no-JS start. */
+  --mobile-search-notch: 24px;
+
+  /* One line is as tall as a place field's row (lib/place-field), so it lands on Search screen's. */
+  --mobile-search-line-height: var(--mobile-search-field-row);
+  --mobile-search-line-mix: 0;
+  --mobile-search-open-height: calc(
+    var(--mobile-search-expanded-height) +
+      (var(--mobile-search-line-height) - var(--mobile-search-expanded-height)) *
+      var(--mobile-search-line-mix)
+  );
+  --mobile-search-shut-height: calc(
+    var(--mobile-search-folded-height) +
+      (var(--mobile-search-line-height) - var(--mobile-search-folded-height)) *
+      var(--mobile-search-line-mix)
+  );
+  --mobile-search-scrubbed-height: calc(
+    var(--mobile-search-open-height) +
+      (var(--mobile-search-shut-height) - var(--mobile-search-open-height)) *
+      var(--mobile-search-progress)
+  );
+
+  /* Velocity strain, written by the physics as the fold moves. */
+  --mobile-search-strain: 0;
+
+  /* Motion */
+  --mobile-search-press-in: 70ms cubic-bezier(0.3, 0, 0.5, 1);
+
+  /* Back up with no overshoot: words swelling past their size and settling wobble by a pixel. */
+  --mobile-search-press-out: 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  --mobile-search-fold-mix: 0;
+  --mobile-search-fold-move: 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  --mobile-search-type-size: var(--mobile-search-field-type);
+
+  /* Open glyph; left-fold eases toward summary size. Center keeps open size (fades out). */
+  --mobile-search-open-icon: var(--mobile-search-field-icon);
+  --mobile-search-summary-icon: 20px;
+  --mobile-search-icon-size: calc(
+    var(--mobile-search-open-icon) +
+      (var(--mobile-search-summary-icon) - var(--mobile-search-open-icon)) *
+      var(--mobile-search-progress) * var(--mobile-search-fold-mix) *
+      (1 - var(--mobile-search-line-mix))
+  );
+
+  /* A search that folds as the page scrolls stays at the top of it: below an app bar of your
+     own, set --mobile-search-top to its height. Inside a sticky header it rides along. */
+  position: sticky;
+  inset-block-start: var(--mobile-search-top);
+  z-index: 1;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--mobile-search-max-width);
+  block-size: var(--mobile-search-scrubbed-height);
+  overflow-anchor: none;
+  color: var(--mobile-search-text);
+  font-family: var(--airflib-font, inherit);
+  font-size: var(--mobile-search-type-size);
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
+  transition: --mobile-search-fold-mix var(--mobile-search-fold-move);
+
+  /* abs(strain) — flicks never scale above 1 and clip the scroller. */
+  transform-origin: 50% 50%;
+  transform: scale(calc(1 - abs(var(--mobile-search-strain)) * 0.28));
+}
+
+.mobile-search[data-fold="left"] {
+  --mobile-search-fold-mix: 1;
+}
+
+.mobile-search[data-physics="off"] {
+  --mobile-search-strain: 0;
+
+  transform: none;
+}
+
+/* ── Surface ─────────────────────────────── */
+
+.mobile-search__surface {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/*
+ * The waist (lib/waist-cut) is this element's clip path. It has no size and stands at the plate's
+ * trailing edge, half way down, which is the path's nought: the notch follows the height through
+ * the fold with nothing measured and no picture to decode.
+ */
+.mobile-search__cut {
+  flex: none;
+  inline-size: 0;
+  block-size: 0;
+}
+
+/*
+ * No box-shadow here: the clip cuts everything outside the plate by the notch, and a shadow's edge
+ * would show in it while the block scales (physics).
+ */
+.mobile-search__plate {
+  position: absolute;
+  inset: 0;
+  border-start-start-radius: var(--mobile-search-radius-left);
+  border-start-end-radius: var(--mobile-search-radius-right);
+  border-end-start-radius: var(--mobile-search-radius-left);
+  border-end-end-radius: var(--mobile-search-radius-right);
+  background: var(--mobile-search-surface);
+}
+
+/* ── Open layer ──────────────────────────── */
+
+.mobile-search__icon {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--mobile-search-field-icon-inset);
+  z-index: 1;
+  inline-size: var(--mobile-search-icon-size);
+  block-size: var(--mobile-search-icon-size);
+  transform: translateY(-50%);
+
+  /* Center: die with open-fade. Left: stay lit into the pill. */
+  opacity: calc(
+    var(--mobile-search-open-fade) + (1 - var(--mobile-search-open-fade)) *
+      var(--mobile-search-fold-mix)
+  );
+
+  /* Same ink as summary type; the stroke matches weight 500. */
+  color: var(--mobile-search-glyph);
+  pointer-events: none;
+}
+
+/* The shared search glyph (lib/place-icons) is drawn in the field's stroke. */
+.mobile-search__icon,
+.mobile-search__summary-icon {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: var(--mobile-search-field-icon-stroke);
+  stroke-linecap: round;
+}
+
+.mobile-search[data-fold="left"] .mobile-search__icon {
+  z-index: 2;
+}
+
+.mobile-search__rows {
+  --mobile-search-row-inset-start: calc(
+    var(--mobile-search-field-icon-inset) + var(--mobile-search-icon-size) +
+      var(--mobile-search-field-icon-gap)
+  );
+  --mobile-search-row-pill: calc(var(--mobile-search-scrubbed-height) / 4);
+
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--mobile-search-row-inset-start) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--mobile-search-type-size);
+}
+
+.mobile-search__item {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  min-block-size: 0;
+  opacity: var(--mobile-search-open-fade);
+}
+
+/* The second line gives up its height, its words and its hairline as one line takes over. */
+.mobile-search__item + .mobile-search__item {
+  flex-grow: calc(1 - var(--mobile-search-line-mix));
+  opacity: calc(var(--mobile-search-open-fade) * (1 - var(--mobile-search-line-mix)));
+}
+
+.mobile-search__item + .mobile-search__item::before {
+  content: "";
+  position: absolute;
+  inset-inline: var(--mobile-search-field-line-inset) var(--mobile-search-notch);
+  inset-block-start: -1px;
+  z-index: 1;
+  block-size: 1px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mobile-search-line) 45%, transparent);
+  opacity: var(--mobile-search-open-fade);
+  pointer-events: none;
+}
+
+.mobile-search__row,
+.mobile-search__summary {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  scale: 1;
+  transform-origin: 50% 50%;
+
+  /* One layer before, during and after: leaving one as the press ends would snap the glyphs. */
+  will-change: scale;
+  transition: scale var(--mobile-search-press-out);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.mobile-search__row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  padding: 0 28px 0
+    calc(var(--mobile-search-field-text-inset) * (1 - var(--mobile-search-line-mix)));
+  border-start-start-radius: var(--mobile-search-row-pill);
+  border-end-start-radius: var(--mobile-search-row-pill);
+  border-start-end-radius: var(--mobile-search-radius-right);
+  border-end-end-radius: var(--mobile-search-radius-right);
+  text-align: start;
+  overflow: hidden;
+
+  /* A press gives about where the words begin, so they never slide sideways. */
+  transform-origin: calc(
+      var(--mobile-search-field-text-inset) * (1 - var(--mobile-search-line-mix))
+    )
+    50%;
+}
+
+.mobile-search__text {
+  min-inline-size: 0;
+  overflow: hidden;
+  font-weight: 500;
+  letter-spacing: -0.014em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An answer is ink; an empty field is a muted prompt, with its typed hint after it. */
+.mobile-search__value {
+  color: var(--mobile-search-text);
+}
+
+.mobile-search__label {
+  color: var(--mobile-search-muted);
+}
+
+.mobile-search__hint {
+  color: var(--mobile-search-hint);
+}
+
+/* Words that change (a place picked, one line's label for two's) roll as in the screen's fields. */
+.mobile-search__note-window {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-inline-size: 100%;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.mobile-search__note-line {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-search__note-line[data-roll="in"] {
+  animation: mobile-search-words-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.mobile-search__note-line[data-roll="out"] {
+  animation: mobile-search-words-out 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes mobile-search-words-in {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+@keyframes mobile-search-words-out {
+  to {
+    opacity: 0;
+    translate: 0 -100%;
+  }
+}
+
+/* The typed hint steps aside as anything else moves: whole, never a letter at a time. */
+.mobile-search__hint[data-rest] {
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+
+/* With the fold it is gone first, and back last, so no letter changes in words that move. */
+.mobile-search__hint-text {
+  opacity: max(
+    var(--mobile-search-line-mix),
+    clamp(0, calc(1 - var(--mobile-search-progress) * 4), 1)
+  );
+}
+
+.mobile-search__hint-text::after {
+  content: "";
+  display: inline-block;
+  inline-size: 1.5px;
+  block-size: 1.05em;
+  margin-inline-start: 1px;
+  vertical-align: text-bottom;
+  background: currentcolor;
+  animation: mobile-search-caret 1060ms steps(1) infinite;
+}
+
+@keyframes mobile-search-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ── Folded pill ─────────────────────────── */
+
+.mobile-search__summary {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: var(--mobile-search-radius);
+  color: var(--mobile-search-glyph);
+  font-size: var(--mobile-search-type-size);
+  font-weight: 500;
+  letter-spacing: -0.014em;
+  opacity: var(--mobile-search-summary-fade);
+}
+
+/* Center ↔ left; left clears room for the open icon (its inset + live size + gap). */
+.mobile-search__summary-cluster {
+  --mobile-search-summary-lead: calc(
+    var(--mobile-search-field-icon-inset) + var(--mobile-search-icon-size) +
+      var(--mobile-search-field-icon-gap)
+  );
+
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: calc(
+    50% - (50% - var(--mobile-search-summary-lead)) * var(--mobile-search-fold-mix)
+  );
+  display: flex;
+  align-items: center;
+  gap: calc(8px * (1 - var(--mobile-search-fold-mix)));
+  box-sizing: border-box;
+
+  /* At its words' width, up to the room the pill has: longer words end in an ellipsis. */
+  inline-size: max-content;
+  max-inline-size: calc(
+    100% - var(--mobile-search-summary-lead) * var(--mobile-search-fold-mix)
+  );
+  padding-inline-end: 18px;
+  white-space: nowrap;
+  transform: translate(calc(-50% * (1 - var(--mobile-search-fold-mix))), -50%);
+  pointer-events: none;
+}
+
+.mobile-search__summary-words {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-search__summary-icon {
+  flex: 0 0 auto;
+  inline-size: calc(
+    var(--mobile-search-summary-icon) * (1 - var(--mobile-search-fold-mix))
+  );
+  block-size: var(--mobile-search-summary-icon);
+  opacity: calc(1 - var(--mobile-search-fold-mix));
+  color: var(--mobile-search-glyph);
+  overflow: hidden;
+}
+
+.mobile-search__row:active,
+.mobile-search__summary:active {
+  scale: 0.98;
+  transition: scale var(--mobile-search-press-in);
+}
+
+.mobile-search__row:focus-visible,
+.mobile-search__summary:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--mobile-search-text);
+}
+
+/* ── Reduced motion ──────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-search {
+    --mobile-search-strain: 0;
+    --mobile-search-fold-move: 0ms;
+
+    transform: none;
+    transition: none;
+  }
+
+  .mobile-search__icon {
+    transform: translateY(-50%);
+  }
+
+  .mobile-search__hint-text::after,
+  .mobile-search__note-line[data-roll] {
+    animation: none;
+  }
+
+  .mobile-search__hint[data-rest] {
+    transition: none;
+  }
+
+  .mobile-search__row,
+  .mobile-search__summary {
+    transition: none;
+    transform: none;
+  }
+
+  .mobile-search__row:active,
+  .mobile-search__summary:active {
+    scale: 1;
+  }
+}

@@ -1,0 +1,163 @@
+/*
+ * Liquid material. The root is the pane (`data-kind="pane"`) or a group of panes (`data-kind="group"`,
+ * panes are `__pane`). Under the content lies `__surface`, clipped to the glass's outline by the
+ * script: it bends (a live filter) or frosts the page behind, and `__paint` over it, drawn by the
+ * graphics card, holds the tint, the rim light and, over an image, a video or a canvas where the
+ * page cannot be bent, the bent copy of it. `data-tier` on the surface: lens or frost.
+ * Paint is locked by `data-tone`, not the page theme.
+ *
+ * Nothing between the glass and what it bends may have a filter, opacity below 1, a mask or
+ * mix-blend: those make the browser show the glass only what is inside them.
+ */
+
+/* A number, so the rim light eases from one material's strength to the other's. */
+@property --liquid-material-rim {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.liquid-material {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of the glass, in px; the radius prop sets it too, and it follows the shared --airflib-radius. */
+  --liquid-material-radius: var(--airflib-radius, 24px);
+
+  /* Veil over what the glass shows; follows the tone. */
+  --liquid-material-tint: rgb(255 255 255 / 8%);
+
+  /* Hairline along the edge, so the glass never melts into a page of its own colour; follows the tone. */
+  --liquid-material-outline: rgb(0 0 0 / 12%);
+
+  /* Strength of the rim light, 0–1; the highlight prop sets it too, and it follows the tone and the material. */
+  --liquid-material-rim: 1;
+
+  /* Opaque fill of the solid material, and of the glass when the visitor asks for less transparency; follows the tone. */
+  --liquid-material-solid: rgb(246 246 248);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* Frost, in px: the component writes it from the frost prop. */
+  --liquid-material-frost: 14px;
+
+  /* How long one material takes to turn into another. */
+  --liquid-material-switch: 300ms;
+
+  /* Set by the script there too: how far past the glass its lens reads the page. */
+  --liquid-material-bleed: 0px;
+
+  /* Set by the script where the browser can bend the page: the lens filter. */
+  --liquid-material-filter: none;
+
+  /* Colour lift of the frost. */
+  --liquid-material-frost-lift: 1.6;
+
+  border-radius: var(--liquid-material-radius);
+}
+
+/*
+ * Its own stacking context, so the glass lies under the content, never under the page. At no
+ * weight, so a class of yours makes it sticky, fixed or raised without a fight.
+ */
+:where(.liquid-material) {
+  position: relative;
+  z-index: 0;
+  transition: --liquid-material-rim var(--liquid-material-switch) ease;
+}
+
+.liquid-material[data-tone="dark"] {
+  --liquid-material-tint: rgb(20 20 22 / 28%);
+  --liquid-material-rim: 0.7;
+  --liquid-material-outline: rgb(255 255 255 / 16%);
+  --liquid-material-solid: rgb(36 36 40);
+}
+
+/* Frosted is a soft dip in either tone: a quarter of its most. */
+.liquid-material[data-material="frosted"] {
+  --liquid-material-rim: 0.25;
+}
+
+.liquid-material__pane {
+  border-radius: var(--liquid-material-radius);
+}
+
+/* The glass's own box: the lens's surface reaches past it, and must never make the page scroll. */
+.liquid-material__bounds {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+
+/* Cut to the glass's shape by the script: a clip path, or where it bends live the lens's mask. */
+.liquid-material__surface {
+  position: absolute;
+  inset: calc(var(--liquid-material-bleed) * -1);
+  visibility: hidden;
+  pointer-events: none;
+  background-color: transparent;
+  transition: background-color var(--liquid-material-switch) ease;
+}
+
+/* Shown once the script has drawn its outline, so it never flashes as a plain box. */
+.liquid-material__surface[data-ready] {
+  visibility: visible;
+}
+
+/*
+ * Where it can, the backdrop is bent live, frosted and lifted by the lens filter. The lens image's
+ * alpha is the glass's shape: as a mask it cuts the filter to the curve, which a clip path alone
+ * does not do for a backdrop filter in Chrome.
+ */
+.liquid-material__surface[data-tier="lens"] {
+  backdrop-filter: var(--liquid-material-filter);
+  mask-position: var(--liquid-material-bleed) var(--liquid-material-bleed);
+  mask-size: calc(100% - var(--liquid-material-bleed) * 2)
+    calc(100% - var(--liquid-material-bleed) * 2);
+  mask-repeat: no-repeat;
+}
+
+/* Where the browser cannot bend the page, it frosts it, live; over a medium the canvas covers that. */
+.liquid-material__surface[data-tier="frost"] {
+  backdrop-filter: blur(var(--liquid-material-frost))
+    saturate(var(--liquid-material-frost-lift));
+}
+
+.liquid-material__paint {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  inline-size: 100%;
+  block-size: 100%;
+  transition: opacity var(--liquid-material-switch) ease;
+}
+
+/* Solid: a flat, opaque fill over the glass, with no light; it fades in and out as the material
+   changes. */
+.liquid-material[data-material="solid"] .liquid-material__surface {
+  background-color: var(--liquid-material-solid);
+}
+
+.liquid-material[data-material="solid"] .liquid-material__paint {
+  opacity: 0;
+}
+
+/* Asked for less transparency: a calm, nearly solid fill, with the rim kept. */
+@media (prefers-reduced-motion: reduce) {
+  .liquid-material {
+    --liquid-material-switch: 0ms;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-material__surface {
+    background: var(--liquid-material-solid);
+  }
+
+  .liquid-material__surface,
+  .liquid-material__surface[data-tier] {
+    backdrop-filter: none;
+  }
+}
