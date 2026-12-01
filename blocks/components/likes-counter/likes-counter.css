@@ -159,11 +159,15 @@
     forwards;
 }
 
+/* The drum moves by its offset, not a transform: iOS hands a transform's transition to its own
+   compositor, which lets the drum sink about 3px under its place near the end and then snaps it
+   back, digit by digit. An offset is drawn from the browser's own value every frame. */
 .likes-counter__drum {
   position: absolute;
-  inset: 0;
-  transform: translateY(calc(var(--likes-counter-at) * -100%));
-  transition: transform var(--likes-counter-roll) var(--likes-counter-settle)
+  inset-inline: 0;
+  inset-block-start: calc(var(--likes-counter-at) * -100%);
+  block-size: 100%;
+  transition: inset-block-start var(--likes-counter-roll) var(--likes-counter-settle)
     calc(var(--likes-counter-order) * var(--likes-counter-stagger));
 }
 
@@ -231,7 +235,7 @@
 
 @keyframes likes-counter-arrive {
   from {
-    transform: translateY(calc((var(--likes-counter-at) - 1) * -100%));
+    inset-block-start: calc((var(--likes-counter-at) - 1) * -100%);
   }
 }
 

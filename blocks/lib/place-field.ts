@@ -35,6 +35,14 @@ const ICON_PX = 22;
 const ICON_INSET_PX = 16;
 const ICON_GAP_PX = 8;
 const TEXT_INSET_PX = 16;
+/** The field's type. */
+const TYPE_PX = 15;
+/**
+ * A text field typed in is drawn at least this large, or iOS zooms the whole page into it on focus.
+ * It is then scaled down by INPUT_FIT, so it still looks TYPE_PX, the same as every row.
+ */
+const INPUT_TYPE_PX = 16;
+const INPUT_FIT = TYPE_PX / INPUT_TYPE_PX;
 /** Two rows of fields make the card this tall, so a row is half of it. */
 const CARD_HEIGHT_PX = 113;
 /** A place field card sits the iOS margin from the screen's edge. */
@@ -58,7 +66,9 @@ const px = (value: number) => `${String(value)}px`;
 
 /** Type and geometry. The hairline between two rows starts `line-inset` into the rows. */
 const SHAPE: Record<string, string> = {
-  type: "15px",
+  type: px(TYPE_PX),
+  "input-type": px(INPUT_TYPE_PX),
+  "input-fit": String(INPUT_FIT),
   icon: px(ICON_PX),
   "icon-stroke": "2",
   "icon-inset": px(ICON_INSET_PX),

@@ -696,6 +696,31 @@
   padding-inline-start: 0;
 }
 
+/*
+ * The field you type in is set in iOS's least type (16px), or iOS zooms the whole page into it on
+ * focus, and scaled down to look the field's own type, as every row does (lib/place-field). Laid
+ * out that much wider, with its insets that much larger, so once scaled it fills the row and its
+ * text starts where it always did.
+ */
+.search-screen__field-input {
+  flex: none;
+  inline-size: calc(100% / var(--search-screen-field-input-fit));
+  padding-inline: calc(
+    var(--search-screen-field-text-inset) / var(--search-screen-field-input-fit)
+  );
+  font-size: var(--search-screen-field-input-type);
+  transform-origin: left center;
+  scale: var(--search-screen-field-input-fit);
+}
+
+.search-screen__field-input:dir(rtl) {
+  transform-origin: right center;
+}
+
+.search-screen[data-fields="one"] .search-screen__field-input {
+  padding-inline-start: 0;
+}
+
 .search-screen__field::placeholder {
   color: var(--search-screen-muted);
 }

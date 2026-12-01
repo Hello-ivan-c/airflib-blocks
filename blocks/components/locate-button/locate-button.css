@@ -108,13 +108,56 @@
 }
 
 .locate-button__mark {
+  position: relative;
+  isolation: isolate;
   display: grid;
   flex: none;
   place-items: center;
   inline-size: var(--locate-button-mark);
   block-size: var(--locate-button-mark);
   border-radius: var(--locate-button-radius);
+}
+
+/* The tile itself, on a layer of its own, so it can give without moving the glyph on it. */
+.locate-button__mark::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
   background: var(--locate-button-tile);
+  content: "";
+}
+
+/* Found: the tile is glad. It swells, springs back a touch past its size and settles, from its
+   middle, while the arrow on it turns into the pin. */
+.locate-button[data-phase="found"] .locate-button__mark::before {
+  animation: locate-button-glad 640ms linear both;
+}
+
+@keyframes locate-button-glad {
+  0% {
+    scale: 1;
+    animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 1);
+  }
+
+  34% {
+    scale: 1.1;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+
+  64% {
+    scale: 0.97;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+
+  84% {
+    scale: 1.01;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+
+  100% {
+    scale: 1;
+  }
 }
 
 .locate-button__icon {
@@ -275,7 +318,8 @@
     transition: none;
   }
 
-  .locate-button__note-line[data-roll] {
+  .locate-button__note-line[data-roll],
+  .locate-button[data-phase="found"] .locate-button__mark::before {
     animation: none;
   }
 

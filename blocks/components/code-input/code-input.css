@@ -625,8 +625,15 @@
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 1;
+
+  /* The gap a hair longer than the path, so the undrawn check holds no zero-length dash. */
+  stroke-dasharray: 1 1.01;
   stroke-dashoffset: 1;
+
+  /* Unseen until it starts to draw: an iPhone still paints an undrawn round-capped path as a dot,
+     which stood beside the boxes all the while they merged. The draw shows it (fill `forwards`
+     only, so the wait before it keeps this). */
+  opacity: 0;
   animation: code-input-confirmed-draw 460ms cubic-bezier(0.65, 0, 0.35, 1)
     calc(var(--code-input-merge) + 60ms) forwards;
 }
@@ -636,6 +643,7 @@
 .code-input-confirmed[data-leaving] .code-input-confirmed__words,
 .code-input-confirmed[data-leaving] .code-input-confirmed__check {
   animation: code-input-confirmed-dissolve 240ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+  opacity: 1;
   stroke-dashoffset: 0;
 }
 
@@ -656,7 +664,12 @@
 }
 
 @keyframes code-input-confirmed-draw {
+  0% {
+    opacity: 1;
+  }
+
   100% {
+    opacity: 1;
     stroke-dashoffset: 0;
   }
 }
@@ -668,6 +681,7 @@
   .code-input-confirmed[data-leaving] .code-input-confirmed__words,
   .code-input-confirmed[data-leaving] .code-input-confirmed__check {
     animation: none;
+    opacity: 1;
     stroke-dashoffset: 0;
   }
 

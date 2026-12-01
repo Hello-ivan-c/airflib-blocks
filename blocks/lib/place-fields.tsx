@@ -203,7 +203,7 @@ export function PlaceFields(props: PlaceFieldsProps) {
                 ) : (
                   <input
                     ref={isActive ? inputRef : undefined}
-                    className={`${prefix}__field`}
+                    className={`${prefix}__field ${prefix}__field-input`}
                     data-active={isActive ? "" : undefined}
                     aria-label={field.label}
                     // Its place is plain text: select it and type over it, or delete it. Once edited, it shows the edit.
