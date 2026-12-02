@@ -1,0 +1,854 @@
+/* Sign in flow: the layout of each screen, and the flow's own buttons and words. It has no fill of
+   its own: it stands on your page, card or dialog. Each component inside styles itself. */
+
+.sign-in-flow {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* How wide the form is at most; it never outgrows its row. */
+  --sign-in-flow-width: 340px;
+
+  /* Space between the parts of a screen. */
+  --sign-in-flow-gap: 16px;
+
+  /* Titles, the main button's fill, links and focus rings; follows the tone. */
+  --sign-in-flow-text: #111113;
+
+  /* The quieter words: the line under a title, "or", the terms; follows the tone. */
+  --sign-in-flow-muted: #6e6e73;
+
+  /* The words on the main button; follows the tone. */
+  --sign-in-flow-on-text: #fff;
+
+  /* The words under a field when it was refused; follows the tone. */
+  --sign-in-flow-error: #bd3e47;
+
+  /* A hairline: either side of "or", under the links of the terms; follows the tone. */
+  --sign-in-flow-line: rgb(0 0 0 / 12%);
+
+  /* Fill of the provider buttons and the code's boxes: a tint of the ink, so it shows on any page. */
+  --sign-in-flow-box: color-mix(in srgb, var(--sign-in-flow-text) 7%, transparent);
+
+  /* Height of the main button, in px. */
+  --sign-in-flow-button-height: 56px;
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* How far the line under a field stands in from its edges: under the field's own words. */
+  --sign-in-flow-inset: 16px;
+
+  /* Kept clear around a screen inside its window (the component adds the same), so no focus ring
+     of a field or a button is cut while the height moves. */
+  --sign-in-flow-ring-room: 6px;
+  --sign-in-flow-ring: 2px;
+  --sign-in-flow-ease: var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  /* One screen gives way to the next: the old one drifts aside and blurs out as the new one comes
+     in from the other side; the form moves to its new height a little ahead, so the room is there. */
+  --sign-in-flow-resize: 300ms;
+  --sign-in-flow-swap: 340ms;
+  --sign-in-flow-swap-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --sign-in-flow-swap-shift: 16px;
+  --sign-in-flow-swap-blur: 3px;
+
+  /* How far ahead of its screen the button runs as screens change, as a share of the shift. */
+  --sign-in-flow-swap-lead: 0.9;
+
+  /* A request that went well: the button sets off this far, over this long, before its screen
+     (the road waits as long: PASSED_BEAT_MS in lib/use-auth-road). */
+  --sign-in-flow-swap-ahead: -6px;
+  --sign-in-flow-swap-beat: 160ms;
+
+  /* While a request is out the rest of the screen fades, slowly, and comes back the same way. */
+  --sign-in-flow-hold: 420ms;
+  --sign-in-flow-held: 0.45;
+
+  /* A button gives under a press quickly, and comes back softly once let go. */
+  --sign-in-flow-press: 90ms;
+  --sign-in-flow-release: 260ms;
+
+  /* How soft a mark, a button's words or the spinner is while out of sight. */
+  --sign-in-flow-soft: 8px;
+
+  /* The first screen's button settles into place from a little above, and leaves faster (the
+     component keeps it for as long). */
+  --sign-in-flow-enter: 460ms;
+  --sign-in-flow-leave: 220ms;
+  --sign-in-flow-rise: -6px;
+
+  /* A mark or a button's words and the spinner change places through a blurred cross-fade. */
+  --sign-in-flow-cross-fade: 280ms;
+
+  inline-size: 100%;
+  max-inline-size: var(--sign-in-flow-width);
+  color: var(--sign-in-flow-text);
+  font-family: var(--airflib-font, inherit);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.sign-in-flow[data-tone="dark"] {
+  --sign-in-flow-text: #f5f5f7;
+  --sign-in-flow-muted: #98989f;
+  --sign-in-flow-on-text: #111113;
+  --sign-in-flow-error: #f2959a;
+  --sign-in-flow-line: rgb(255 255 255 / 16%);
+}
+
+/* ── The window and its screens ──────────── */
+
+/* The window is the moving frame around a screen: it clips while its height moves, and reaches
+   past the form's edge by the room it keeps for focus rings, so the screen lines up with the form. */
+.sign-in-flow__window {
+  margin: calc(var(--sign-in-flow-ring-room) * -1);
+
+  /* Clipped above and below only: a screen drifts past the sides as it comes and goes. */
+  overflow: visible clip;
+  transition: block-size var(--sign-in-flow-resize) var(--sign-in-flow-ease);
+}
+
+/* Getting lower, it starts once the screen that is leaving has faded (its fade is 0.45 of the swap). */
+.sign-in-flow__window[data-lower] {
+  transition-delay: calc(var(--sign-in-flow-swap) * 0.45);
+}
+
+.sign-in-flow__sizer {
+  position: relative;
+  padding: var(--sign-in-flow-ring-room);
+}
+
+.sign-in-flow__screen,
+.sign-in-flow__body {
+  position: relative;
+  display: grid;
+
+  /* One column that never grows past the form, whatever a long email in the title asks for. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sign-in-flow-gap);
+  margin: 0;
+}
+
+/* The screen that left, over the one that came: out of the layout, so the height is the new one's. */
+.sign-in-flow__leaving {
+  position: absolute;
+  inset-block-start: var(--sign-in-flow-ring-room);
+  inset-inline: var(--sign-in-flow-ring-room);
+  pointer-events: none;
+}
+
+/* A request is out: everything on the screen but its button (and the providers, which fade one
+   by one) steps back and takes no press, slowly, and comes forward again the same way. */
+.sign-in-flow__body > * {
+  transition: opacity var(--sign-in-flow-hold) ease;
+}
+
+.sign-in-flow__body[data-held]
+  > :not(.sign-in-flow__lead, .sign-in-flow__button-room, .sign-in-flow__providers) {
+  opacity: var(--sign-in-flow-held);
+  pointer-events: none;
+}
+
+/* Two screens under one title change in the body alone: its own leaving layer lies over it. */
+.sign-in-flow__body-window {
+  position: relative;
+}
+
+.sign-in-flow__body-window > .sign-in-flow__leaving {
+  inset-block-start: 0;
+  inset-inline: 0;
+}
+
+/* Forward, the new screen comes from the right and the old one leaves to the left; back, the
+   other way round. Each fades over the outer part of its way, so the two are never both half-seen. */
+.sign-in-flow__screen[data-way="forward"],
+.sign-in-flow__body[data-way="forward"],
+.sign-in-flow__leaving[data-way="back"] {
+  --sign-in-flow-swap-from: var(--sign-in-flow-swap-shift);
+}
+
+.sign-in-flow__screen[data-way="back"],
+.sign-in-flow__body[data-way="back"],
+.sign-in-flow__leaving[data-way="forward"] {
+  --sign-in-flow-swap-from: calc(var(--sign-in-flow-swap-shift) * -1);
+}
+
+.sign-in-flow__screen[data-way],
+.sign-in-flow__body[data-way] {
+  animation:
+    sign-in-flow-drift-in var(--sign-in-flow-swap) var(--sign-in-flow-swap-ease) both,
+    sign-in-flow-fade-in calc(var(--sign-in-flow-swap) * 0.7) ease-out
+      calc(var(--sign-in-flow-swap) * 0.3) both;
+}
+
+.sign-in-flow__leaving[data-way] {
+  --sign-in-flow-lead-to: calc(
+    var(--sign-in-flow-swap-from) * var(--sign-in-flow-swap-lead)
+  );
+
+  animation:
+    sign-in-flow-drift-out var(--sign-in-flow-swap) var(--sign-in-flow-swap-ease) both,
+    sign-in-flow-fade-out calc(var(--sign-in-flow-swap) * 0.45) ease-in both;
+}
+
+/* The button leads: leaving, it sets off faster than its screen and goes further; arriving, it
+   is already part of the way in. No delays: one start, two curves. */
+.sign-in-flow__lead {
+  display: grid;
+}
+
+.sign-in-flow__screen[data-way] .sign-in-flow__lead,
+.sign-in-flow__body[data-way] .sign-in-flow__lead {
+  animation: sign-in-flow-lead-in var(--sign-in-flow-swap) var(--sign-in-flow-swap-ease)
+    both;
+}
+
+.sign-in-flow__leaving[data-way] .sign-in-flow__lead {
+  animation: sign-in-flow-lead-out var(--sign-in-flow-swap) ease both;
+}
+
+/* Its request went well: one wave. The button gathers speed as its check is drawn, and the
+   screen takes it up at that speed, from where it has got to, a beat later. */
+.sign-in-flow__lead[data-went] {
+  animation: sign-in-flow-lead-off var(--sign-in-flow-swap-beat)
+    cubic-bezier(0.5, 0, 0.9, 0.6) both;
+}
+
+.sign-in-flow__leaving[data-way] .sign-in-flow__lead[data-went] {
+  animation: sign-in-flow-lead-on var(--sign-in-flow-swap) cubic-bezier(0.2, 0.6, 0.4, 1)
+    both;
+}
+
+@keyframes sign-in-flow-lead-off {
+  to {
+    translate: var(--sign-in-flow-swap-ahead) 0;
+  }
+}
+
+@keyframes sign-in-flow-lead-on {
+  from {
+    translate: var(--sign-in-flow-swap-ahead) 0;
+  }
+
+  to {
+    translate: var(--sign-in-flow-lead-to) 0;
+  }
+}
+
+@keyframes sign-in-flow-lead-in {
+  from {
+    translate: calc(var(--sign-in-flow-swap-from) * var(--sign-in-flow-swap-lead) * -1) 0;
+  }
+}
+
+@keyframes sign-in-flow-lead-out {
+  to {
+    translate: var(--sign-in-flow-lead-to) 0;
+  }
+}
+
+@keyframes sign-in-flow-drift-in {
+  from {
+    filter: blur(var(--sign-in-flow-swap-blur));
+    translate: var(--sign-in-flow-swap-from) 0;
+  }
+}
+
+@keyframes sign-in-flow-drift-out {
+  to {
+    filter: blur(var(--sign-in-flow-swap-blur));
+    translate: var(--sign-in-flow-swap-from) 0;
+  }
+}
+
+@keyframes sign-in-flow-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sign-in-flow-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sign-in-flow-settle {
+  from {
+    opacity: 0;
+    filter: blur(var(--sign-in-flow-soft));
+    scale: 0.96;
+    translate: 0 var(--sign-in-flow-rise);
+  }
+}
+
+/* ── Provider buttons ────────────────────── */
+
+/* All alike: the flow's own quiet fill and ink, so the three read as one row. Google's "G" keeps
+   its four colours; Apple's logo and the key take the ink. */
+.sign-in-flow__providers {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+
+.sign-in-flow__provider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-inline-size: 0;
+  block-size: var(--sign-in-flow-button-height);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--airflib-radius, 24px);
+  background: var(--sign-in-flow-box);
+  color: var(--sign-in-flow-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    scale var(--sign-in-flow-release) var(--sign-in-flow-ease),
+    opacity var(--sign-in-flow-hold) ease;
+}
+
+/* Waiting on another provider: faded. The one that is opening keeps its full paint. */
+.sign-in-flow__provider[aria-disabled]:not([data-current]) {
+  opacity: var(--sign-in-flow-held);
+  cursor: default;
+}
+
+.sign-in-flow__provider:focus-visible {
+  outline: var(--sign-in-flow-ring) solid var(--sign-in-flow-text);
+  outline-offset: 2px;
+}
+
+/* `data-pressed` is a press made without a pointer (lib/use-press-flash): it gives the same way. */
+.sign-in-flow__provider:not([aria-disabled]):active,
+.sign-in-flow__provider:not([aria-disabled])[data-pressed] {
+  scale: 0.96;
+  transition-duration: var(--sign-in-flow-press);
+}
+
+.sign-in-flow__mark {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  transition:
+    opacity var(--sign-in-flow-cross-fade) ease,
+    filter var(--sign-in-flow-cross-fade) ease,
+    scale var(--sign-in-flow-cross-fade) var(--sign-in-flow-ease);
+}
+
+/* In a row the marks speak alone, a little larger; the words stay for screen readers as the
+   button's name. */
+.sign-in-flow__providers[data-layout="row"] .sign-in-flow__mark {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.sign-in-flow__providers[data-layout="row"] .sign-in-flow__provider-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Google's "G" fills its whole box, so it is drawn a little smaller to weigh the same as the others. */
+.sign-in-flow__provider[data-provider="google"] .sign-in-flow__mark {
+  scale: 0.9;
+}
+
+/* Apple's logo sits low in its box (the leaf is above): raised to line up with the words. */
+.sign-in-flow__provider[data-provider="apple"] .sign-in-flow__mark {
+  translate: 0 -1px;
+}
+
+/* ── Words ───────────────────────────────── */
+
+/* Every screen's title is one size, whether it names the step or is the person's own email. It
+   and the line under it keep clear of the back button, so neither reads as part of it. */
+.sign-in-flow__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-block: 8px;
+  text-align: center;
+}
+
+.sign-in-flow__title,
+.sign-in-flow__text {
+  margin: 0;
+  padding-inline: 44px;
+}
+
+.sign-in-flow__title {
+  outline: none;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 20px;
+  text-wrap: balance;
+}
+
+/* The person's own email or number as the title: one line whose ends fade out. Its place reaches
+   a fade's width past the title on either side and the line is padded by as much, so words at
+   rest stand clear of the fade. */
+.sign-in-flow__one-line {
+  --sign-in-flow-fade: 16px;
+
+  display: block;
+  margin-inline: calc(var(--sign-in-flow-fade) * -1);
+  overflow: clip;
+  text-align: center;
+  white-space: nowrap;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--sign-in-flow-fade),
+    #000 calc(100% - var(--sign-in-flow-fade)),
+    transparent
+  );
+}
+
+.sign-in-flow__one-line > span {
+  display: inline-block;
+  padding-inline: var(--sign-in-flow-fade);
+}
+
+/* Longer than its place, it starts from its beginning and slides to its end and back: it rests
+   at each end, and eases into and out of every turn. */
+.sign-in-flow__one-line[data-long] {
+  text-align: start;
+}
+
+.sign-in-flow__one-line[data-long] > span {
+  animation: sign-in-flow-slide var(--sign-in-flow-slide-time)
+    cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+.sign-in-flow__one-line[data-long]:dir(rtl) > span {
+  --sign-in-flow-slide-side: 1;
+}
+
+@keyframes sign-in-flow-slide {
+  0%,
+  18% {
+    translate: 0 0;
+  }
+
+  82%,
+  100% {
+    translate: calc(var(--sign-in-flow-slide) * var(--sign-in-flow-slide-side, -1)) 0;
+  }
+}
+
+.sign-in-flow__text {
+  color: var(--sign-in-flow-muted);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.sign-in-flow__or {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  color: var(--sign-in-flow-muted);
+  font-size: 13px;
+}
+
+.sign-in-flow__or::before,
+.sign-in-flow__or::after {
+  block-size: 1px;
+  background: var(--sign-in-flow-line);
+  content: "";
+}
+
+.sign-in-flow__terms {
+  margin: 0;
+  color: var(--sign-in-flow-muted);
+  font-size: 13px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.sign-in-flow__terms a {
+  border-radius: 4px;
+  color: var(--sign-in-flow-text);
+  text-decoration: underline;
+  text-decoration-color: var(--sign-in-flow-line);
+  text-underline-offset: 3px;
+}
+
+/* ── Buttons ─────────────────────────────── */
+
+.sign-in-flow__button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  block-size: var(--sign-in-flow-button-height);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--airflib-radius, 24px);
+  background: var(--sign-in-flow-text);
+  color: var(--sign-in-flow-on-text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+
+  /* Its words give with it as one picture: redrawn at every size on the way, they would shiver. */
+  will-change: scale;
+  transition:
+    scale var(--sign-in-flow-release) var(--sign-in-flow-ease),
+    opacity var(--sign-in-flow-hold) ease;
+}
+
+/* The first screen's button unfolds under the field: it comes out of a blur, a little small and
+   a little high, and settles into its place once the form has made room; it leaves the same way,
+   faster, before the form closes over it. Once in, the entrance holds nothing: a press then
+   eases the button's scale as on every other screen. */
+.sign-in-flow__button[data-unfolds="in"] {
+  animation: sign-in-flow-settle var(--sign-in-flow-enter) var(--sign-in-flow-ease) 60ms
+    backwards;
+}
+
+.sign-in-flow__button[data-unfolds="out"] {
+  animation: sign-in-flow-settle var(--sign-in-flow-leave) ease-in reverse both;
+}
+
+/* Signing up, the terms stand under the button's place, kept open while the button is folded
+   away: the button comes and goes without moving them. */
+.sign-in-flow__button-room {
+  display: grid;
+  min-block-size: var(--sign-in-flow-button-height);
+}
+
+.sign-in-flow__button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sign-in-flow__button-label {
+  transition:
+    opacity var(--sign-in-flow-cross-fade) ease,
+    filter var(--sign-in-flow-cross-fade) ease,
+    scale var(--sign-in-flow-cross-fade) var(--sign-in-flow-ease);
+}
+
+/* The wait and its end are one line. Its path is two laps of a circle, a way in, and a check:
+   waiting, a dash runs the first lap over and over (the second lap lies on the first, so the loop
+   has no seam); at the end the dash runs on, off the circle, shortens and lies down as the check.
+   The numbers are lengths along the path: a lap is 56.55, the way in 12.71, the check 18.74 (so
+   it starts 125.81 along); the running dash is 34 long. Plain numbers: no engine has to resolve a
+   calc() in a dash. */
+.sign-in-flow__spinner {
+  inline-size: 22px;
+  block-size: 22px;
+  filter: blur(0);
+  fill: none;
+  stroke: currentcolor;
+
+  /* Quieter than the ink while it runs; the check it ends in is at full strength. */
+  stroke-opacity: 0.55;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 34 200;
+  stroke-dashoffset: 0;
+  transition:
+    opacity var(--sign-in-flow-cross-fade) ease,
+    filter var(--sign-in-flow-cross-fade) ease,
+    scale var(--sign-in-flow-cross-fade) var(--sign-in-flow-ease),
+    stroke-dasharray 0s var(--sign-in-flow-cross-fade),
+    stroke-dashoffset 0s var(--sign-in-flow-cross-fade);
+}
+
+/* Out of sight it is small and soft, as the mark or the words it stands in for are while it shows:
+   the two change places through a blur, never a cut. Its line goes back to the start once unseen. */
+.sign-in-flow__spinner[data-state="rest"] {
+  opacity: 0;
+  filter: blur(var(--sign-in-flow-soft));
+  scale: 0.7;
+}
+
+.sign-in-flow__spinner:not([data-state="rest"]) {
+  animation: sign-in-flow-run 720ms linear infinite;
+}
+
+/* The end: the dash lies on the check. The component sets this as the wait ends and moves the
+   dash here from wherever it was on its lap, one to two laps more, slowing down. */
+.sign-in-flow__spinner[data-landed] {
+  stroke-opacity: 1;
+  stroke-dasharray: 18.74 200;
+  stroke-dashoffset: -125.81;
+  transition: none;
+  animation: none;
+}
+
+.sign-in-flow__button .sign-in-flow__spinner {
+  position: absolute;
+}
+
+/* A provider's mark and its spinner share one place: the button keeps its size and its words while
+   it opens, and the mark comes back through a cross-fade. */
+.sign-in-flow__glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.sign-in-flow__glyph > * {
+  grid-area: 1 / 1;
+}
+
+.sign-in-flow__provider[data-wait] .sign-in-flow__mark,
+.sign-in-flow__button[aria-busy] .sign-in-flow__button-label {
+  opacity: 0;
+  filter: blur(var(--sign-in-flow-soft));
+  scale: 0.7;
+}
+
+.sign-in-flow__provider .sign-in-flow__spinner {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+@keyframes sign-in-flow-run {
+  to {
+    stroke-dashoffset: -56.55;
+  }
+}
+
+/* A link at the end of the line under a field: plain words, quieter and smaller than the field,
+   beside what the field was refused for. */
+.sign-in-flow__link {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sign-in-flow-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 180ms ease,
+    opacity var(--sign-in-flow-hold) ease;
+}
+
+.sign-in-flow__link:disabled {
+  opacity: var(--sign-in-flow-held);
+  cursor: default;
+}
+
+/* A field and the line under it stand closer than the parts of a screen. */
+.sign-in-flow__field {
+  display: grid;
+  gap: 4px;
+}
+
+.sign-in-flow__under {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding-inline: var(--sign-in-flow-inset);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* A refusal flies in from just above its line, out of a blur. */
+.sign-in-flow__error {
+  margin: 0;
+  color: var(--sign-in-flow-error);
+  animation: sign-in-flow-settle var(--sign-in-flow-cross-fade) var(--sign-in-flow-ease)
+    both;
+}
+
+/* The words of a link under a field turn like a drum when they change: the new ones roll up
+   from below as the old ones roll out above (lib/rolling-note keeps the old line for 320 ms). */
+.sign-in-flow__note-window {
+  display: grid;
+  overflow: clip;
+}
+
+.sign-in-flow__note-line {
+  grid-area: 1 / 1;
+  justify-self: end;
+}
+
+.sign-in-flow__note-line[data-roll="in"] {
+  animation: sign-in-flow-roll-in 320ms var(--sign-in-flow-ease) both;
+}
+
+.sign-in-flow__note-line[data-roll="out"] {
+  animation: sign-in-flow-roll-out 320ms var(--sign-in-flow-ease) both;
+}
+
+@keyframes sign-in-flow-roll-in {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+@keyframes sign-in-flow-roll-out {
+  to {
+    opacity: 0;
+    translate: 0 -100%;
+  }
+}
+
+/* Under the provider buttons: why the one just pressed did not open. */
+.sign-in-flow__error[data-place="providers"] {
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* At the window's top corner, beside the title, so a screen's parts keep one column. */
+.sign-in-flow__back {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    scale var(--sign-in-flow-release) var(--sign-in-flow-ease),
+    opacity var(--sign-in-flow-hold) ease;
+}
+
+/* Held, it takes no pointer at all: no plate under it, no give. */
+.sign-in-flow__back:disabled {
+  opacity: var(--sign-in-flow-held);
+  pointer-events: none;
+}
+
+.sign-in-flow__back:active,
+.sign-in-flow__back[data-pressed] {
+  scale: 0.88;
+  transition-duration: var(--sign-in-flow-press);
+}
+
+/* Under the pointer a round plate grows out of the button's centre, as the likes counter's does. */
+.sign-in-flow__back::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, currentcolor 10%, transparent);
+  opacity: 0;
+  scale: 0;
+  transition:
+    scale 200ms ease-in-out,
+    opacity 200ms ease-in-out;
+  content: "";
+}
+
+/* The chevron stands as tall as the title's capitals beside it. */
+.sign-in-flow__back svg {
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sign-in-flow__back:dir(rtl) svg {
+  scale: -1 1;
+}
+
+@media (hover: hover) {
+  .sign-in-flow__back:hover::before {
+    opacity: 1;
+    scale: 1;
+  }
+
+  /* Under the pointer the words only take the ink. */
+  .sign-in-flow__link:not(:disabled):hover {
+    color: var(--sign-in-flow-text);
+  }
+}
+
+/* Keyboard focus: a ring in the ink, the control's own shape, standing clear of it. */
+.sign-in-flow__button:focus-visible,
+.sign-in-flow__link:focus-visible,
+.sign-in-flow__back:focus-visible,
+.sign-in-flow__terms a:focus-visible {
+  outline: var(--sign-in-flow-ring) solid var(--sign-in-flow-text);
+  outline-offset: 2px;
+}
+
+.sign-in-flow__button:not(:disabled, [aria-busy]):active,
+.sign-in-flow__button:not(:disabled, [aria-busy])[data-pressed] {
+  scale: 0.985;
+  transition-duration: var(--sign-in-flow-press);
+}
+
+/* ── Unseen ──────────────────────────────── */
+
+/* For password managers and for screen readers: in the page, in no one's way. */
+.sign-in-flow__account,
+.sign-in-flow__status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-in-flow__window,
+  .sign-in-flow__link,
+  .sign-in-flow__body > *,
+  .sign-in-flow__back,
+  .sign-in-flow__back::before,
+  .sign-in-flow__provider,
+  .sign-in-flow__button,
+  .sign-in-flow__button-label {
+    transition: none;
+  }
+
+  /* Screens swap in place (the old one is not kept), and a button is simply there. The spinner
+     still turns and is still redrawn as a check: it says the wait, and moves nothing. */
+  .sign-in-flow__screen[data-way],
+  .sign-in-flow__body[data-way],
+  .sign-in-flow__screen[data-way] .sign-in-flow__lead,
+  .sign-in-flow__body[data-way] .sign-in-flow__lead,
+  .sign-in-flow__lead[data-went],
+  .sign-in-flow__one-line[data-long] > span,
+  .sign-in-flow__button[data-unfolds],
+  .sign-in-flow__error,
+  .sign-in-flow__note-line[data-roll] {
+    animation: none;
+  }
+}

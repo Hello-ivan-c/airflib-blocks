@@ -1,0 +1,188 @@
+/*
+ * Input's country button (parts/country), on a phone number: a chevron, then the flag, last in the
+ * field, where the eye stands on a password, with no line before it. The device's own
+ * select lies over it, unseen, and takes the press. Colours, sizes and timings are the field's
+ * (input.css).
+ */
+
+.input-country {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+
+  /* Nested in the field: its plate stands as far from the outline at its end as above and below,
+     and its corners are the outline's inner corners less that gap, so the two curves run side by
+     side. The flag sits in it the same way: as far from the plate's end as from its top and
+     bottom, its corners the plate's less that room. */
+  --input-country-size: 44px;
+
+  /* The outline's top line straddles the box's top edge (it runs through the legend's middle), its
+     bottom line lies inside: the room between them is the height less one and a half lines, and
+     its middle half a line above the box's. */
+  --input-country-gap: calc(
+    (var(--input-height) - 1.5 * var(--input-ring) - var(--input-country-size)) / 2
+  );
+  --input-country-radius: max(
+    calc(var(--input-radius) - var(--input-ring) - var(--input-country-gap)),
+    0px
+  );
+
+  block-size: var(--input-country-size);
+  translate: 0 calc(var(--input-ring) / -4);
+
+  /* As much room inside it at its ends as above and below the flag: at the flag's end exactly, at
+     the chevron's less the empty margin its drawing has in its box (7 of 24 units), so the two look
+     alike. */
+  --input-country-room: calc((var(--input-country-size) - 22px) / 2);
+
+  margin-inline: 6px
+    calc(var(--input-country-gap) + var(--input-ring) - var(--input-inset));
+  padding-inline: calc(var(--input-country-room) - 16px * 7 / 24)
+    var(--input-country-room);
+  border-radius: var(--input-country-radius);
+  color: var(--input-text);
+  isolation: isolate;
+  transition: background-color var(--input-country-press);
+}
+
+/* Under a mouse a plate grows in behind it, as behind the likes counter: the same wash of the ink,
+   growing from the middle. */
+.input-country::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, currentcolor 10%, transparent);
+  content: "";
+  opacity: 0;
+  scale: 0;
+  transition:
+    scale var(--input-country-hover),
+    opacity var(--input-country-hover);
+}
+
+@media (hover: hover) {
+  .input-country:not([data-disabled]):hover::before {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.input-country:has(.input-country__select:focus-visible) {
+  box-shadow: inset 0 0 0 var(--input-ring) var(--input-text);
+}
+
+.input-country:has(.input-country__select:active):not([data-disabled]) {
+  background: var(--input-active);
+}
+
+/* Over the whole button, as large as its press: unseen, the device draws its list when it opens. */
+.input-country__select {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+
+  /* 16px: iOS does not zoom in as it opens. */
+  font-size: 16px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.input-country__select:disabled {
+  cursor: not-allowed;
+}
+
+/* The flag's place: a little smaller than the field's type, so it marks the country without
+   outweighing the number. */
+.input-country__flag {
+  display: grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* Each flag laid over the other in the flag's place: the new fades in as the old fades out. */
+.input-country__flag-face {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.input-country__flag-face[data-fade="in"] {
+  animation: input-country-flag-in var(--input-flag-fade) var(--input-ease) both;
+}
+
+.input-country__flag-face[data-fade="out"] {
+  animation: input-country-flag-out var(--input-flag-fade) var(--input-ease) both;
+}
+
+@keyframes input-country-flag-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes input-country-flag-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The set's flags are square: drawn whole, corners only eased, with a hairline so a white flag
+   keeps its edge. */
+.input-country__flag-image {
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 0.5px var(--input-line);
+  object-fit: cover;
+}
+
+.input-country__chevron,
+.input-country__globe {
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Drawn as the outline is, in its ink and its 2px (3 units of 24 shown 16px wide): at rest,
+   focused or wrong, as the eye is. */
+.input-country__chevron {
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--input-outline-ink, var(--input-line));
+  stroke-width: 3;
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input-country__globe {
+  inline-size: 18px;
+  block-size: 18px;
+  stroke-width: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input-country,
+  .input-country::before {
+    transition: none;
+  }
+
+  .input-country__flag-face[data-fade] {
+    animation: none;
+  }
+
+  .input-country__flag-face[data-fade="out"] {
+    visibility: hidden;
+  }
+}

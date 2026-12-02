@@ -7,7 +7,7 @@
  */
 
 import { outlineGrid, sheetOutline } from "./liquid-outline";
-import type { GlassPane } from "./liquid-shape";
+import { type GlassPane, SQUEEZE } from "./liquid-shape";
 
 /** Pressed, it is this much wider, and only this much taller: it flattens under the finger. */
 const SPREAD = 0.24;
@@ -53,8 +53,31 @@ export function giveAt(press: number, here: number, speed: number): Give {
 }
 
 /**
+ * The button as it is drawn now: `rest`, its box and corner as laid out, given. Given unevenly it
+ * is the same shape scaled, as the element's own `scale` draws it (a round button an ellipse),
+ * never a pill of its new sides: so the contour lies on the button and no straight edge shows
+ * past it.
+ */
+export function givenPane(rest: GlassPane, give: Give): GlassPane {
+  // A pane stretched by `amount` along x is `1 + amount` wider and `1 - SQUEEZE * amount` taller.
+  const ratio = give.x / give.y;
+  const amount = (ratio - 1) / (1 + ratio * SQUEEZE);
+  const size = give.x / (1 + amount);
+  const width = rest.width * size;
+  const height = rest.height * size;
+  return {
+    x: rest.x + (rest.width - width) / 2,
+    y: rest.y + (rest.height - height) / 2,
+    width,
+    height,
+    radius: rest.radius * size,
+    ...(amount === 0 ? {} : { stretch: { x: 1, y: 0, amount } }),
+  };
+}
+
+/**
  * The contour of the field and the button run together, in the sheet's px, or "" while they stand
- * apart. `button` is as it is drawn now, given and all.
+ * apart. `button` is as it is drawn now (`givenPane`): stretched, if at all, along x.
  */
 export function clingPath(
   field: GlassPane,
@@ -62,9 +85,11 @@ export function clingPath(
   gravity: number,
   sheet: { width: number; height: number },
 ): string {
+  const middle = button.x + button.width / 2;
+  const reach = (button.width / 2) * (1 + (button.stretch?.amount ?? 0));
   const gap = Math.max(
-    button.x - (field.x + field.width),
-    field.x - (button.x + button.width),
+    middle - reach - (field.x + field.width),
+    field.x - (middle + reach),
   );
   if (gap >= gravity || gap <= -ONE_BODY) return "";
   const merge = gravity * Math.min(1 + gap / ONE_BODY, 1);

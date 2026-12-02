@@ -10,7 +10,7 @@
 
 import { type RefObject, useEffect, useMemo } from "react";
 
-import { clingPath, giveAt } from "./cling-shape";
+import { clingPath, giveAt, givenPane } from "./cling-shape";
 import { type Motion, spring, type Spring } from "./spring";
 import { useReducedMotion } from "./use-reduced-motion";
 
@@ -32,6 +32,7 @@ const STILL = 0.001;
 const STILL_SPEED = 0.01;
 const AWAY = -1;
 const APART = "inset(50%)";
+const PERCENT = 100;
 
 export interface ClingParts {
   /** The field it clings to, and the button; both in one positioned parent. */
@@ -153,25 +154,33 @@ function paint(parts: ClingParts, press: number, here: Motion, rests: boolean): 
   button.style.setProperty("scale", `${String(give.x)} ${String(give.y)}`);
   // Layout boxes, in the block's own px: no scale or zoom above is in them.
   const [left, top] = [-neck.offsetLeft, -neck.offsetTop];
-  const width = button.offsetWidth * give.x;
-  const height = button.offsetHeight * give.y;
   const path = clingPath(
     {
       x: left + field.offsetLeft,
       y: top + field.offsetTop,
       width: field.offsetWidth,
       height: field.offsetHeight,
-      radius: Number.parseFloat(getComputedStyle(field).borderTopLeftRadius) || 0,
+      radius: cornerPx(field),
     },
-    {
-      x: left + button.offsetLeft + (button.offsetWidth - width) / 2,
-      y: top + button.offsetTop + (button.offsetHeight - height) / 2,
-      width,
-      height,
-      radius: Math.min(width, height) / 2,
-    },
+    givenPane(
+      {
+        x: left + button.offsetLeft,
+        y: top + button.offsetTop,
+        width: button.offsetWidth,
+        height: button.offsetHeight,
+        radius: cornerPx(button),
+      },
+      give,
+    ),
     give.gravity,
     { width: neck.offsetWidth, height: neck.offsetHeight },
   );
   neck.style.setProperty("clip-path", path ? `path(evenodd, "${path}")` : APART);
+}
+
+/** The element's corner in px; a share of its size (`50%`) is taken of its width. */
+function cornerPx(element: HTMLElement): number {
+  const corner = getComputedStyle(element).borderTopLeftRadius;
+  const size = Number.parseFloat(corner) || 0;
+  return corner.endsWith("%") ? (element.offsetWidth * size) / PERCENT : size;
 }

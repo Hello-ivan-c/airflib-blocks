@@ -128,29 +128,30 @@
   content: "";
 }
 
-/* Found: the tile is glad. It swells, springs back a touch past its size and settles, from its
-   middle, while the arrow on it turns into the pin. */
+/* Found: the tile is glad. A small hop, quick up and over by 156ms (locate-button.tsx's HOP_TOP_MS), so the
+   arrow falls into the pin as the tile comes down; the tile lands a touch below its size with it
+   and settles, from its middle. */
 .locate-button[data-phase="found"] .locate-button__mark::before {
-  animation: locate-button-glad 640ms linear both;
+  animation: locate-button-glad 520ms linear both;
 }
 
 @keyframes locate-button-glad {
   0% {
     scale: 1;
-    animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 1);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
   }
 
-  34% {
-    scale: 1.1;
-    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  30% {
+    scale: 1.08;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.75, 0.5);
   }
 
-  64% {
-    scale: 0.97;
-    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  56% {
+    scale: 0.96;
+    animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1);
   }
 
-  84% {
+  80% {
     scale: 1.01;
     animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
   }

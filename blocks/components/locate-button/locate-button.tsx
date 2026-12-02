@@ -22,6 +22,9 @@ import "./locate-button.css";
 const PREFIX = "locate-button";
 /** The stand-in lookup of the default `onLocate` takes this long. */
 const SAMPLE_LOOKUP_MS = 3200;
+/** Found, the tile hops (the CSS's locate-button-glad, its top at 30% of 520ms): the arrow falls
+    into the pin from there, as the tile comes down, and lands with it. */
+const HOP_TOP_MS = 156;
 const TAP_SOUND = { muffle: 0.08, durationMs: 18, gain: 0.72 } as const;
 
 // ── Types ─────────────────────────────────
@@ -144,7 +147,12 @@ export function LocateButton<T = unknown>({
       }}
     >
       <span className={`${PREFIX}__mark`}>
-        <LocateGlyph prefix={PREFIX} phase={phase} filled={icon === "filled"} />
+        <LocateGlyph
+          prefix={PREFIX}
+          phase={phase}
+          filled={icon === "filled"}
+          foundAfterMs={HOP_TOP_MS}
+        />
       </span>
       <span className={`${PREFIX}__text`}>
         <span className={`${PREFIX}__title`}>{text.title}</span>

@@ -1,0 +1,225 @@
+/*
+ * Agent emotions. The root is a square with no background. `__body` is the body, a little larger
+ * than the square: the component draws a drop of glass with fog inside on a canvas in it (`__fog`),
+ * and until then, or without WebGL, it is a plain soft disc. `__face` is the face drawn over it,
+ * an SVG whose shapes the component redraws each frame. Each part has its own class and colour
+ * (`__eye`, `__brow`, `__mouth` and the `__tongue` inside it), and each can be switched off by
+ * itself.
+ */
+
+.agent-emotions {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* The side of the square the character fills; its lines scale with it. */
+  --agent-emotions-size: 200px;
+
+  /* Colour of the fog inside the body, for every mood; unset, each mood has its own. */
+  --agent-emotions-body: initial;
+
+  /* Colour of the whole face, where a part has none of its own.
+     Unset, it is a warm dark on the body, and the page's text colour (`--airflib-text`)
+     without it. */
+  --agent-emotions-ink: initial;
+
+  /* Colour of the eyes; unset, the face's. */
+  --agent-emotions-eyes: initial;
+
+  /* Colour of the brows; unset, the face's. */
+  --agent-emotions-brows: initial;
+
+  /* Colour of the mouth, its line and its inside; unset, the face's. */
+  --agent-emotions-mouth: initial;
+
+  /* Colour of the light in adoring eyes. */
+  --agent-emotions-sparkle: #fff;
+
+  /* Colour of its tears. */
+  --agent-emotions-tear: #eef8ff;
+
+  /* Colour of the tongue inside an open mouth.
+     Unset, it is a pale pink on the body, and the page's surface (`--airflib-surface`)
+     without it. */
+  --agent-emotions-tongue: initial;
+
+  /* How long a part takes to come and go, and the face to change colour with its body. */
+  --agent-emotions-fade: var(--airflib-duration-medium, 320ms);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+  --agent-emotions-auto-ink: var(--airflib-text, #16161a);
+  --agent-emotions-auto-tongue: var(--airflib-surface, #fff);
+
+  position: relative;
+  inline-size: var(--agent-emotions-size);
+  aspect-ratio: 1;
+
+  /* The shade under the face's lines is measured in em: it scales with the character. */
+  font-size: calc(var(--agent-emotions-size) / 12);
+  color: var(--agent-emotions-ink, var(--agent-emotions-auto-ink));
+  transition: color var(--agent-emotions-fade)
+    var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+/* On its body the face keeps one look, whatever the page's theme. */
+.agent-emotions[data-body] {
+  --agent-emotions-auto-ink: #2a1c14;
+  --agent-emotions-auto-tongue: #ffd3cb;
+}
+
+.agent-emotions__body {
+  position: absolute;
+
+  /* A little larger than the square, so a hopping body has room: `--agent-emotions-span` is how
+     many squares wide it is, set by the component from the fog's own span (FOG_SPAN). */
+  inset: calc((1 - var(--agent-emotions-span)) * 50%);
+  inline-size: calc(var(--agent-emotions-span) * 100%);
+  block-size: calc(var(--agent-emotions-span) * 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--agent-emotions-fade)
+    var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  /* Until the fog is drawn, where WebGL is missing, and while the browser has taken it away: a
+     plain soft disc in the body's colour, or the mood's (`--agent-emotions-mood`, set by the
+     component). */
+  background: radial-gradient(
+    closest-side,
+    var(--agent-emotions-body, var(--agent-emotions-mood)) 52%,
+    transparent 64%
+  );
+}
+
+.agent-emotions__body[data-drawn] {
+  background: none;
+}
+
+/* The canvas the fog is drawn on. It carries the body's colour token in `color`, where nothing
+   shows it, with a transition too short to see: any change of the token starts one, and that
+   tells the component to read the token again. */
+.agent-emotions__fog {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--agent-emotions-body, transparent);
+  transition: color 1ms linear;
+}
+
+/* Until it is drawn, and while the browser has taken its context away, the canvas steps aside for
+   the disc: a lost context draws its own placeholder over everything under it. */
+.agent-emotions__body:not([data-drawn]) .agent-emotions__fog {
+  visibility: hidden;
+}
+
+.agent-emotions[data-body] .agent-emotions__body {
+  opacity: 1;
+}
+
+.agent-emotions__face {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.agent-emotions__eye {
+  fill: var(--agent-emotions-eyes, currentcolor);
+}
+
+.agent-emotions__brow {
+  fill: var(--agent-emotions-brows, currentcolor);
+}
+
+/* The mouth: its inside and its line are one colour; the line's thickness is the face's own, set
+   on the shape by the component (FACE_LINE). The tongue reaches under the line's inner half, so a
+   thin pale edge never shows between them. */
+.agent-emotions__mouth {
+  fill: var(--agent-emotions-mouth, currentcolor);
+  stroke: var(--agent-emotions-mouth, currentcolor);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.agent-emotions__sparkle {
+  fill: var(--agent-emotions-sparkle);
+}
+
+/* A tear is one colour, with no edge. */
+.agent-emotions__tear {
+  fill: var(--agent-emotions-tear);
+}
+
+/* The tongue stuck out: the tongue's colour, edged in the mouth's along its sides and tip. Its
+   root is the lip, and has no edge. */
+.agent-emotions__lick {
+  fill: var(--agent-emotions-tongue, var(--agent-emotions-auto-tongue));
+}
+
+.agent-emotions__lick-edge {
+  fill: none;
+  stroke: var(--agent-emotions-mouth, currentcolor);
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+
+/* On its body the face is in the glass, not on it: a little see-through, so the fog under it
+   shows, and with a soft shade under every line. */
+.agent-emotions[data-body] .agent-emotions__features {
+  opacity: 0.94;
+  filter: drop-shadow(0 0.07em 0.06em rgb(40 24 12 / 26%));
+}
+
+.agent-emotions__tongue {
+  fill: var(--agent-emotions-tongue, var(--agent-emotions-auto-tongue));
+}
+
+/* A part switched off fades away where it is, and keeps moving, so it comes back in step. */
+.agent-emotions__eye,
+.agent-emotions__sparkle,
+.agent-emotions__tear,
+.agent-emotions__brow,
+.agent-emotions__mouth,
+.agent-emotions__mouth-inside,
+.agent-emotions__lick,
+.agent-emotions__lick-edge {
+  transition: opacity var(--agent-emotions-fade)
+    var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.agent-emotions:not([data-eyes]) .agent-emotions__eye,
+.agent-emotions:not([data-eyes]) .agent-emotions__sparkle,
+.agent-emotions:not([data-eyes]) .agent-emotions__tear,
+.agent-emotions:not([data-mouth]) .agent-emotions__lick,
+.agent-emotions:not([data-mouth]) .agent-emotions__lick-edge,
+.agent-emotions:not([data-brows]) .agent-emotions__brow,
+.agent-emotions:not([data-mouth]) .agent-emotions__mouth,
+.agent-emotions:not([data-mouth]) .agent-emotions__mouth-inside {
+  opacity: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .agent-emotions:not([data-body]) {
+    --agent-emotions-auto-ink: var(--airflib-text, #f5f5f7);
+    --agent-emotions-auto-tongue: var(--airflib-surface, #16161a);
+  }
+}
+
+[data-theme="dark"] .agent-emotions:not([data-body]) {
+  --agent-emotions-auto-ink: var(--airflib-text, #f5f5f7);
+  --agent-emotions-auto-tongue: var(--airflib-surface, #16161a);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-emotions,
+  .agent-emotions__body,
+  .agent-emotions__eye,
+  .agent-emotions__sparkle,
+  .agent-emotions__tear,
+  .agent-emotions__brow,
+  .agent-emotions__mouth,
+  .agent-emotions__mouth-inside,
+  .agent-emotions__lick,
+  .agent-emotions__lick-edge {
+    transition: none;
+  }
+}

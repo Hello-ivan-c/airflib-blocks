@@ -1,0 +1,15 @@
+# How Search button works
+
+**One button, then two.** Closed, it is a round button with a search mark, `--search-button-size` across (48px). Pressed, it grows into a field `--search-button-width` wide (320px), the search mark at the field's start, and the text field fades in. Then its end parts from it as a drop does and stays where the button was: a round button with a cross, 8px from the field. Put away, the two run into one first, and only then the field shrinks back into the button: the same road, backwards. It holds its place in the row: its own box is always the size of the button, and the open field lies over what stands beside it, so set `--search-button-width` to the room the row has.
+
+**State and text.** It opens and closes itself, or you hold the state: `open`, `defaultOpen`, `onOpenChange`. The same for the text: `value`, `defaultValue`, `onValueChange`. Enter calls `onSearch` with the text; what is searched and where the results show is your app's. Escape and the round button close it, empty the field (`onValueChange("")`) and hand the focus back to the search button. As it closes, the text that was typed dissolves the way the field folds (towards the button: from both sides to the middle at `"center"`) while the two run into one; the placeholder never shows in its place. `placeholder` is shown in the empty field ("Search").
+
+**Where it grows.** `align` says where the button stands in the room the open field takes. `"center"` (default): in its middle, the field growing both ways. `"start"`: at its start, the field growing towards the end, the search mark never moving. `"end"`: at its end, the field growing towards the start, as at the end of a header. In each the round button with the cross parts off at the field's end. A right-to-left page mirrors all three.
+
+**Its look.** The field and the button are one flat fill, `--search-button-surface` (white; `tone="dark"` a dark grey), with the glyphs and the typed text in `--search-button-text` and the placeholder in `--search-button-muted`. The join between the two is drawn by `lib/use-cling`: the fill under both, cut each frame to the contour of the two run together, never a picture, so it is never late and never blinks. `radius` rounds both (24px: at the default size a pill and a circle).
+
+**A real field.** The field is a native `<input type="search">` named by `labels.field`, 17px so iOS never zooms into it, with the search key on a phone's keyboard. The press that opens it puts the caret in it within the same touch, which is what brings a phone's keyboard up. Closed, the field and the round button are out of the tab order; open, the search mark is. The focus ring is drawn in the text colour around the button's own shape, closed, and around the round button's; the open field has its caret and takes no ring.
+
+**Your sound.** Opening calls `useSound("drop-press")`, closing `useSound("drop-release")`: the liquid material's press and let-go. It comes silent: put your own in `YOUR_SOUND` in `lib/use-sound.tsx`; `sound={false}` skips the calls.
+
+**Reduced motion.** It opens and closes at once, with nothing growing or parting.

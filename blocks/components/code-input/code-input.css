@@ -8,8 +8,8 @@
   /* ── Tokens: what a customer sets, through the block's style ── */
 
   /* Corner of each box, in px; the radius prop sets it too.
-     A box's own corner: a flow's radius (made for its cards and sheets) would round six small boxes
-     into pills, so it does not reach them. */
+     A box's own corner: the shared --airflib-radius does not reach it by itself; a flow that
+     wants its boxes to round with its fields hands its radius through the prop. */
   --code-input-radius: 12px;
 
   /* Widest a box grows, in px; on a narrow screen the boxes share the width instead. */

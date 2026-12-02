@@ -1,0 +1,353 @@
+/* Search button: a round button that grows into a field and parts into two. Its tokens size it,
+   say how far it opens, and colour its fill and ink. */
+
+.search-button {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Height of the field, and the size of the round button, in px. */
+  --search-button-size: 48px;
+
+  /* How wide it opens, the round button included: set it to the room its row has. */
+  --search-button-width: 320px;
+
+  /* Corner of the field and the button, in px; follows the shared --airflib-radius. */
+  --search-button-radius: var(--airflib-radius, 24px);
+
+  /* Fill of the field and the button; follows the tone. */
+  --search-button-surface: #fff;
+
+  /* Colour of the typed text and the two glyphs; follows the tone. */
+  --search-button-text: #111113;
+
+  /* Colour of the placeholder; follows the tone. */
+  --search-button-muted: #6e6e73;
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* The space between the open field and the round button. */
+  --search-button-gap: 8px;
+
+  /* It grows, and only then parts; put away, the two run into one, and only then it shrinks. */
+  --search-button-grow: 420ms;
+  --search-button-part: 300ms;
+  --search-button-part-after: 240ms;
+  --search-button-rejoin: 200ms;
+
+  /* How long the typed text takes to dissolve as it is put away (search-button.tsx's ERASE_MS). */
+  --search-button-erase: 280ms;
+  --search-button-ease: var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  /* How far the fill the neck is cut from reaches past the two. */
+  --search-button-neck-room: 12px;
+  --search-button-ring: 2px;
+
+  /* Its place in the row never changes: opened, it grows over what stands before it. */
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: var(--search-button-size);
+  block-size: var(--search-button-size);
+  color: var(--search-button-text);
+  font-family: var(--airflib-font, inherit);
+}
+
+.search-button[data-tone="dark"] {
+  --search-button-surface: #2c2c2e;
+  --search-button-text: #f5f5f7;
+  --search-button-muted: #98989f;
+}
+
+/* How wide the stage is now: the button, or the open field with its round button. */
+.search-button[data-state="closed"] {
+  --search-button-stage: var(--search-button-size);
+}
+
+.search-button[data-state="open"] {
+  --search-button-stage: var(--search-button-width);
+}
+
+/*
+ * Held where the button stands, so it grows away from there. One formula places it for every
+ * `align`: the room it has over the button's own box, shared out before it by `--search-button-lead`
+ * (none of it, half, all). Changed while open, it slides to its new place.
+ * `--search-button-wipe-way` is the way the field folds, for the text that dissolves with it.
+ */
+.search-button__stage {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(
+    (100% - var(--search-button-stage)) * var(--search-button-lead)
+  );
+  inline-size: var(--search-button-stage);
+  transition:
+    inline-size var(--search-button-grow) var(--search-button-ease)
+      var(--search-button-rejoin),
+    inset-inline-start var(--search-button-grow) var(--search-button-ease)
+      var(--search-button-rejoin);
+}
+
+.search-button[data-align="start"] {
+  --search-button-lead: 0;
+  --search-button-wipe-way: to left;
+}
+
+.search-button[data-align="center"] {
+  --search-button-lead: 0.5;
+}
+
+.search-button[data-align="end"] {
+  --search-button-lead: 1;
+  --search-button-wipe-way: to right;
+}
+
+.search-button[data-state="open"] .search-button__stage {
+  z-index: 1;
+  transition-delay: 0ms;
+}
+
+.search-button__frame {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+/* The field: the whole of it while closed, and all but the round button once the two part. */
+.search-button__field {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  border-radius: var(--search-button-radius);
+  background: var(--search-button-surface);
+  transition: inset-inline-end var(--search-button-rejoin) cubic-bezier(0.4, 0, 0.3, 1);
+}
+
+.search-button[data-state="open"] .search-button__field {
+  inset-inline-end: calc(var(--search-button-size) + var(--search-button-gap));
+  transition: inset-inline-end var(--search-button-part) var(--search-button-ease)
+    var(--search-button-part-after);
+}
+
+/* The round button lies under the field's own end, a little smaller, until the field parts into
+   the two, and is gone once they have rejoined. */
+.search-button__island {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: -1;
+  inline-size: var(--search-button-size);
+  border-radius: var(--search-button-radius);
+  background: var(--search-button-surface);
+  opacity: 0;
+  scale: 0.88;
+  transition: opacity 0ms linear var(--search-button-rejoin);
+}
+
+.search-button[data-parted] .search-button__island {
+  opacity: 1;
+  scale: 1;
+  transition: none;
+}
+
+/*
+ * The liquid between the two (lib/use-cling): their fill, under both, cut each frame to the
+ * contour of the two run together, and to nothing while they stand apart.
+ */
+.search-button__neck {
+  position: absolute;
+  inset: calc(var(--search-button-neck-room) * -1);
+  z-index: -1;
+  background: var(--search-button-surface);
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+/* ── The search button and the field ─────── */
+
+/* Closed, it is the whole button; open, it is the field's own search mark, at its start. */
+.search-button__trigger,
+.search-button__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--search-button-size);
+  block-size: var(--search-button-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--search-button-radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.search-button[data-state="open"] .search-button__trigger {
+  cursor: text;
+}
+
+.search-button__glyph {
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: scale 160ms var(--search-button-ease);
+}
+
+/* One drop has no mark on it: the cross shows once the two are parting, and is gone as they join. */
+.search-button__close .search-button__glyph {
+  opacity: 0;
+  transition:
+    opacity 70ms ease,
+    scale 160ms var(--search-button-ease);
+}
+
+.search-button__trigger:active .search-button__glyph,
+.search-button__close:active .search-button__glyph {
+  scale: 0.86;
+}
+
+/* 16px or more, so iOS never zooms into the field on focus. */
+.search-button__input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  padding-inline-end: calc(var(--search-button-size) / 3);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  appearance: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.search-button__input::placeholder {
+  color: var(--search-button-muted);
+  opacity: 1;
+}
+
+/* The browser's own cross: the round button beside the field is the way out. */
+.search-button__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-button[data-state="open"] .search-button__input {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 240ms ease 160ms;
+}
+
+/*
+ * Put away with text in it, the field goes on showing the text (search-button.tsx's
+ * `useLeavingText`) while it dissolves, softening, the way the field folds: towards the button,
+ * so from its end at `start`, from its start at `end`, and from both sides to the middle at
+ * `center`. The placeholder never shows in its place.
+ */
+@property --search-button-wipe {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.search-button[data-align="start"]:dir(rtl) {
+  --search-button-wipe-way: to right;
+}
+
+.search-button[data-align="end"]:dir(rtl) {
+  --search-button-wipe-way: to left;
+}
+
+.search-button__input[data-leaving] {
+  mask-image: linear-gradient(
+    var(--search-button-wipe-way),
+    transparent var(--search-button-wipe),
+    #000 calc(var(--search-button-wipe) + 30%)
+  );
+  animation: search-button-erase var(--search-button-erase) cubic-bezier(0.4, 0, 0.6, 1)
+    forwards;
+}
+
+/* Both sides at once: each covers half the way, and they meet in the middle. */
+.search-button[data-align="center"] .search-button__input[data-leaving] {
+  mask-image: linear-gradient(
+    to right,
+    transparent calc(var(--search-button-wipe) / 2),
+    #000 min(calc(var(--search-button-wipe) / 2 + 15%), 50%),
+    #000 max(calc(85% - var(--search-button-wipe) / 2), 50%),
+    transparent calc(100% - var(--search-button-wipe) / 2)
+  );
+}
+
+@keyframes search-button-erase {
+  from {
+    --search-button-wipe: -30%;
+
+    opacity: 1;
+  }
+
+  to {
+    --search-button-wipe: 100%;
+
+    filter: blur(3px);
+    opacity: 0;
+  }
+}
+
+/* ── The round button ────────────────────── */
+
+.search-button__close {
+  position: absolute;
+  inset: 0;
+}
+
+.search-button[data-parted] .search-button__island .search-button__glyph {
+  opacity: 1;
+  transition:
+    opacity 160ms ease 120ms,
+    scale 160ms var(--search-button-ease);
+}
+
+/* ── Focus ───────────────────────────────── */
+
+/* The ring is the button's own shape, in ink, standing clear of it. The open field has the caret
+   to say where the keys go, and takes no ring. */
+.search-button[data-state] .search-button__trigger:focus-visible,
+.search-button[data-state] .search-button__close:focus-visible {
+  outline: none;
+}
+
+.search-button[data-state]
+  .search-button__field:has(.search-button__trigger:focus-visible),
+.search-button[data-state] .search-button__island:has(:focus-visible) {
+  outline: var(--search-button-ring) solid var(--search-button-text);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-button__stage,
+  .search-button__field,
+  .search-button[data-state="open"] .search-button__field,
+  .search-button__island,
+  .search-button__input,
+  .search-button[data-state="open"] .search-button__input,
+  .search-button__glyph,
+  .search-button__close .search-button__glyph,
+  .search-button[data-parted] .search-button__island .search-button__glyph {
+    transition: none;
+  }
+
+  .search-button__input[data-leaving] {
+    animation: none;
+    mask-image: none;
+  }
+}

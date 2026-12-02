@@ -1,0 +1,1673 @@
+/*
+ * Input. The root holds the label (above, when `data-label-style="above"`), the box, what a kind
+ * adds under it and the line under that. The box is the field you see, an outline with no fill: an
+ * icon, the slot with the input (and the label inside it when it floats), the clear button, the
+ * password's eye or the phone's country, and your action. A floating label rests in the
+ * middle of the slot and, while the field is focused or filled (`data-focused`, `data-filled`),
+ * rises straight up on a spring, smaller, with its icon, into a gap that opens in the outline: translate
+ * and scale only, on the compositor. `data-type` names the kind. Paint is locked by `data-tone`,
+ * not the page theme; ink and hairline come from airflib's place field, so it sits beside the
+ * search fields as one.
+ */
+
+.input {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of the field, in px; the radius prop sets it too, and it follows the shared --airflib-radius. */
+  --input-radius: var(--airflib-radius, 20px);
+
+  /* Colour of typed text, the focus ring and the label above the field; follows the tone. */
+  --input-text: var(--input-field-text);
+
+  /* Colour of the label inside the field, the hint, the counter and the icons; follows the tone.
+     The place field's darker glyph ink, not its prompt grey: these must read at 4.5:1. */
+  --input-muted: var(--input-field-glyph);
+
+  /* Colour of the placeholder; follows the tone. */
+  --input-placeholder: var(--input-field-muted);
+
+  /* The field's outline at rest, and the lines drawn in it; follows the tone.
+     The icon, the eye and the chevron too. The ink, softened, so it reads in both tones without a
+     tint of its own. */
+  --input-line: color-mix(in srgb, var(--input-text) 38%, transparent);
+
+  /* Colour of a wrong field's ring and message.
+     A soft rose rather than an alarm red, still at 4.5:1 on white and on a light grey page (#ececec),
+     so the 13px message reads. */
+  --input-error: #bd3e47;
+
+  /* Fill of a strength segment not lit yet. */
+  --input-track: rgb(0 0 0 / 8%);
+
+  /* Colour of the strength meter and its word while too short or weak. */
+  --input-weak: var(--input-error);
+
+  /* Colour of the strength meter and its word at fair.
+     The 13px word reads at 4.5:1, on white and on a light grey page (#ececec). */
+  --input-fair: #a15900;
+
+  /* Colour of the strength meter and its word at good.
+     At 4.5:1 on white and on #ececec, as the others. */
+  --input-good: #207a37;
+
+  /* Colour of the strength meter and its word at strong. */
+  --input-strong: #1a7431;
+
+  /* Fill of the country button under a press. */
+  --input-active: rgb(0 0 0 / 5%);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* Height of the field, and its text: 18px, a touch over iOS's body size, and at 16px or more iOS
+     does not zoom into the field on focus. */
+  --input-height: 56px;
+  --input-type: 18px;
+  --input-label-line: 22px;
+
+  /* The risen label is 13px: the text scaled, so it moves without reflowing. The gap in the outline
+     is its words at 13px, with this much room on each side. */
+  --input-label-scale: calc(13 / 18);
+  --input-notch-room: 4px;
+  --input-inset: 16px;
+  --input-ring: 2px;
+
+  /* Width of the band down the left edge of a wrong field. */
+  --input-band: 6px;
+
+  /* Risen onto the 2px outline, the label and its icon are smaller: they take more weight, so they
+     sit in the line's weight rather than thinner than it. The icon's stroke is in its own units. */
+  --input-risen-weight: 550;
+
+  /* Risen, the label closes up on its icon by this much more than the icon's shrink alone gives. */
+  --input-risen-tighten: 3px;
+
+  /* The icon's line: the outline's 2px at rest, in its own units (24 drawn 20px wide). Risen it
+     keeps those units and shrinks with the icon, so the small icon on the line stays light. */
+  --input-icon-stroke: 2.4;
+  --input-risen-stroke: var(--input-icon-stroke);
+
+  /* At rest, in the field, the text and the label are regular: calm, beside the 2px outline. */
+  --input-weight: 400;
+
+  /* Centred by its line box, the text looks low: most letters are lowercase, a little under the
+     capitals' middle. Lifted this much, the field's words and its resting label sit in the middle
+     to the eye. Room kept under the text lifts it by half that room. */
+  --input-text-lift: 1px;
+  --input-rest-stroke: var(--input-icon-stroke);
+
+  /* The colour of the current strength, set by data-score on the meter. */
+  --input-meter: var(--input-weak);
+
+  /* One soft curve for every change of state: it leaves gently and lands slowly, never linear. */
+  --input-ease: var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  /* How the label and its icon rise: snapped up like a switch, quick out of the slot, a hair past
+     the line and straight back onto it, with no wobble after. Only the move overshoots; the size
+     snaps on a short ease-out. */
+  --input-rise: 440ms cubic-bezier(0.3, 1.25, 0.5, 1);
+
+  /* How long the line under the field takes to open or shut (as long as lib/rolling-note's words
+     take to fade, so the two end together), and an icon to fold in or out. */
+  --input-footer: 320ms;
+
+  /* How long a digit of the count takes to turn (parts/counter's COUNT_SETTLES_MS, with the stagger). */
+  --input-roll: 520ms;
+
+  /* Between the count's digits, each turning a beat after the one before. */
+  --input-roll-stagger: 40ms;
+
+  /* How long the cross takes to wipe the text away (input.tsx's ERASE_MS). */
+  --input-erase: 380ms;
+
+  /* How long the soft edge takes to cross a password shown or hidden (parts/reveal-ghost's
+     GHOST_MS), on an even in-and-out curve. */
+  --input-reveal-time: 520ms;
+  --input-reveal-ease: cubic-bezier(0.45, 0, 0.35, 1);
+
+  /* The characters blur as they change, and a blur reaches past its text: both drawings' boxes
+     are this much wider before the text meanwhile, so the blur fades out whole and is never cut
+     by its own mask. */
+  --input-reveal-room: 4px;
+
+  /* How quickly a risen label shrinks, and how a label comes back down: no spring on either. */
+  --input-shrink: 240ms var(--input-ease);
+  --input-fall: 260ms var(--input-ease);
+
+  /* What shows only beside a risen label (a phone number's code and grouping) keeps out of its way:
+     it fades in a beat after the label has started up, and fades out quickly, gone before the
+     label lands where it stood. */
+  --input-beside-in: 400ms var(--input-ease) 40ms;
+  --input-beside-out-time: 120ms;
+  --input-beside-out: var(--input-beside-out-time) ease-out;
+
+  /* How long every change of state takes: the colours and the fade to disabled. */
+  --input-duration: 320ms;
+
+  /* The wrong field's band slides in from behind the left edge, and back out. */
+  --input-band-in: 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  --input-band-out: 220ms cubic-bezier(0.4, 0, 0.8, 0.4);
+
+  /* Left, the outline cools back down softly; focused, it warms up as a filament does: slow to
+     start, then quickly full. */
+  --input-outline-cool: 360ms cubic-bezier(0.4, 0, 0.2, 1);
+  --input-outline-warm: 420ms cubic-bezier(0.55, 0, 0.25, 1);
+
+  /* How quickly the gap in the outline opens as the label arrives. */
+  --input-notch-open: 90ms;
+
+  /* How quickly a faded end of long text comes and goes as it scrolls. */
+  --input-more-fade: 200ms var(--input-ease);
+
+  /* A glyph under a press gives within the 100ms a press must answer in, and comes back on the
+     soft curve. */
+  --input-press: 80ms ease-out;
+  --input-press-back: 200ms var(--input-ease);
+
+  /* The cross comes up a hair past its size and settles. */
+  --input-pop: 420ms cubic-bezier(0.3, 1.3, 0.5, 1);
+
+  /* The eye's stroke draws across in 440ms; taken back, a little slower, so it glides off. */
+  --input-strike-in: 440ms;
+  --input-strike-out: 520ms;
+
+  /* How long the strength bar takes to ease to a new fill. */
+  --input-meter-grow: 420ms;
+
+  /* How long the count's knock-back at the limit takes, bounce included. */
+  --input-bump: 460ms;
+
+  /* A phone number's country (parts/country): the plate under a press, the plate growing in under a
+     mouse, and one flag fading into the next (parts/country's FLAG_FADE_MS). */
+  --input-country-press: 120ms ease;
+  --input-country-hover: 200ms ease-in-out;
+  --input-flag-fade: 280ms;
+
+  display: grid;
+
+  /* Fading to disabled and back eases, as every state change does. */
+  transition: opacity var(--input-duration) var(--input-ease);
+
+  /* One column that may shrink: an input asks for twenty characters of width otherwise. */
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  color: var(--input-text);
+  font-family: var(--airflib-font, inherit);
+  -webkit-font-smoothing: antialiased;
+}
+
+.input[data-size="lg"] {
+  --input-height: 64px;
+}
+
+.input[data-tone="dark"] {
+  --input-error: #f2959a;
+  --input-track: rgb(255 255 255 / 12%);
+  --input-fair: #ffa526;
+  --input-good: #3ccf65;
+  --input-strong: #4cdc74;
+  --input-active: rgb(255 255 255 / 8%);
+}
+
+/* ── Box ─────────────────────────────────── */
+
+/* Positioned, so the outline and the strength bar lie over it. */
+.input__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  block-size: var(--input-height);
+  padding-inline: var(--input-inset);
+  border-radius: var(--input-radius);
+  cursor: text;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Focused or filled, a phone number shows its code before the number (parts/dial). */
+.input:is([data-focused], [data-filled]):has(.input__dial),
+.input:has(.input__control:autofill):has(.input__dial) {
+  --input-dial-on: 1;
+}
+
+/* While the icon folds open or shut its room changes every frame, and the label beside it follows
+   it there at once: an eased move, started over each frame, would lag and overshoot. */
+.input[data-leading-folding] {
+  --input-label-move: 0s;
+}
+
+/* The outline's ink, for the field's own lines beside it (the country's chevron): at rest, focused
+   or wrong. */
+.input[data-focused] {
+  --input-outline-ink: var(--input-text);
+}
+
+.input[data-invalid] {
+  --input-outline-ink: var(--input-error);
+}
+
+/* How far a risen label closes up on its risen icon: the gap the icon gave up by shrinking. */
+.input[data-leading] .input__box {
+  /* The close-up melts away with the icon's room as it folds shut, so nothing jumps at the end. */
+  --input-label-close: calc(
+    var(--input-label-shift, 0px) * (1 - var(--input-label-scale)) +
+      min(
+        var(--input-risen-tighten),
+        var(--input-label-shift, 0px) * var(--input-label-scale)
+      )
+  );
+}
+
+.input[data-disabled] .input__box {
+  cursor: not-allowed;
+}
+
+/* The outline lies over the box, its top line through the middle of the legend, which is half
+   above the box: so the line runs along the box's top edge, and breaks where the legend stands. */
+.input__outline {
+  --input-edge: 2px;
+  --input-outline: var(--input-line);
+
+  position: absolute;
+  inset: calc(var(--input-notch-tall, 10px) / -2) 0 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--input-inset) - var(--input-notch-room) - var(--input-edge));
+  border: var(--input-edge) solid var(--input-outline);
+  border-radius: var(--input-radius);
+  pointer-events: none;
+  transition: border-color var(--input-outline-cool);
+}
+
+/* Focus: the line takes the field's full ink, as across airflib, never a browser blue; it keeps
+   its 2px (the ring's width), and the padding gives back what the line takes, so the gap stays
+   under the label. */
+.input[data-focused] .input__outline {
+  --input-edge: var(--input-ring);
+  --input-outline: var(--input-text);
+
+  transition: border-color var(--input-outline-warm);
+}
+
+.input[data-invalid] .input__outline {
+  --input-outline: var(--input-error);
+}
+
+/* A wrong field says so by more than its colour: a band 6px wide down its inner left edge, a soft
+   see-through wash of its colour, finely hatched, rounded with the field. Drawn as backgrounds
+   only that wide, on a layer as round as the field. It waits just past the left edge and slides
+   in from behind it: quick off the mark, then a long soft landing; it leaves the same way, faster. */
+.input__box::before {
+  --input-band-ink: var(--input-error);
+
+  position: absolute;
+  inset: 0;
+  border-radius: var(--input-radius);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--input-band-ink) 60%, transparent) 0 1px,
+      transparent 1px 3px
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--input-band-ink) 18%, transparent),
+      color-mix(in srgb, var(--input-band-ink) 18%, transparent)
+    );
+  background-position: calc((var(--input-ring) + var(--input-band)) * -1) 0;
+  background-repeat: no-repeat;
+  background-size: calc(var(--input-ring) + var(--input-band)) 100%;
+  content: "";
+  pointer-events: none;
+  transition: background-position var(--input-band-out);
+}
+
+.input[data-invalid] .input__box::before {
+  background-position: 0 0;
+  transition: background-position var(--input-band-in);
+}
+
+/* The gap is the label's words at the risen size (and its icon, which rises with it), over where
+   they rise: after whatever stands before the slot. Closed it is no width at all; it opens as the label arrives,
+   and shuts the moment it leaves, so no empty gap hangs over a falling label. */
+.input__notch {
+  position: relative;
+  display: block;
+  float: unset;
+  inline-size: auto;
+  max-inline-size: 0.01px;
+  margin-inline-start: var(--input-label-shift, 0);
+
+  /* Taller where the gap begins down a round corner (parts/outline), so the line there is cut on
+     its side, where its round end sits, never from below. */
+  block-size: var(--input-notch-tall, 10px);
+  padding: 0;
+  overflow: hidden;
+  font-size: calc(var(--input-type) * var(--input-label-scale));
+  font-weight: var(--input-risen-weight);
+  letter-spacing: -0.022em;
+  white-space: nowrap;
+  visibility: hidden;
+  transition: none;
+}
+
+.input[data-leading] .input__notch {
+  margin-inline-start: 0;
+}
+
+.input__notch > span {
+  display: inline-block;
+  padding-inline: var(--input-notch-room);
+}
+
+/* The outline ends round where it parts for the label, as a drawn line does, not cut square: a dot
+   the line's width centred on each end of the gap, the half inside it showing, as far down as the
+   line is there (parts/outline measures how far down the corner's curve). */
+.input__notch::before,
+.input__notch::after {
+  position: absolute;
+  top: 50%;
+  inline-size: var(--input-edge);
+  block-size: var(--input-edge);
+  border-radius: 50%;
+  background: var(--input-outline);
+  content: "";
+  visibility: visible;
+  transition: background-color var(--input-duration) var(--input-ease);
+}
+
+/* Measured from the left, as offsets are, in either direction. */
+.input__notch::before {
+  left: 0;
+  translate: -50% calc(-50% + var(--input-cap-start-drop, 0px));
+}
+
+.input__notch::after {
+  right: 0;
+  translate: 50% calc(-50% + var(--input-cap-end-drop, 0px));
+}
+
+/* With an icon, the gap before it is the room plus the icon's own margin inside its box: the gap
+   after the words grows to match, so the line parts evenly around the icon and words as one. */
+.input[data-leading] .input__notch > span {
+  padding-inline: calc(
+      var(--input-notch-room) + var(--input-label-shift, 0px) * var(--input-label-scale) -
+        min(
+          var(--input-risen-tighten),
+          var(--input-label-shift, 0px) * var(--input-label-scale)
+        )
+    )
+    calc(
+      var(--input-notch-room) +
+        min(var(--input-notch-room) / 2, var(--input-label-shift, 0px))
+    );
+}
+
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__notch,
+.input[data-label-style="float"]:has(.input__control:autofill) .input__notch {
+  max-inline-size: 100%;
+  transition: max-inline-size var(--input-notch-open) var(--input-ease);
+}
+
+.input[data-disabled] {
+  opacity: 0.45;
+}
+
+.input__leading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  inline-size: var(--input-leading-width, auto);
+
+  /* Lifted as the text beside it is, so the two sit on one middle. */
+  padding-block-end: calc(var(--input-text-lift) * 2);
+
+  /* Folds its room shut, but its blur reaches past the icon's edge uncut (where clip-margin is known). */
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  margin-inline-end: 10px;
+
+  /* In the outline's ink, as the eye is: the field's own lines, all one colour and weight. */
+  color: var(--input-line);
+  transform-origin: left center;
+  transition:
+    translate var(--input-fall),
+    scale var(--input-fall),
+    color var(--input-duration) var(--input-ease),
+    inline-size var(--input-footer) var(--input-ease),
+    margin-inline-end var(--input-footer) var(--input-ease),
+    opacity var(--input-footer) var(--input-ease),
+    filter var(--input-footer) var(--input-ease);
+}
+
+.input__leading-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* Switched on or off, the icon folds its room open or shut (from nothing to its measured width,
+   input.tsx) and fades through a blur, so the label beside it slides instead of jumping. Only an
+   icon switched on unfolds; one there from the first frame simply stands. */
+.input__leading[data-leaving] {
+  inline-size: 0;
+  margin-inline-end: 0;
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.input__leading[data-arriving] {
+  animation: input-leading-in var(--input-footer) var(--input-ease);
+}
+
+@keyframes input-leading-in {
+  from {
+    inline-size: 0;
+    margin-inline-end: 0;
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+.input__leading :is(path, rect, circle, line, polyline, ellipse) {
+  stroke-width: var(--input-rest-stroke);
+}
+
+.input__leading:dir(rtl) {
+  transform-origin: right center;
+}
+
+.input[data-label-style="float"][data-focused] .input__leading {
+  color: var(--input-text);
+}
+
+/* A wrong field's icon takes its colour, with the outline and the label. */
+.input[data-label-style][data-invalid] .input__leading {
+  color: var(--input-error);
+}
+
+/* A floating label takes its icon with it: up onto the outline, as small, its middle on the line. */
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__leading,
+.input[data-label-style="float"]:has(.input__control:autofill) .input__leading {
+  translate: 0 calc(var(--input-height) / -2);
+  scale: var(--input-label-scale);
+
+  /* Risen it still folds open or shut as the resting icon does. */
+  transition:
+    translate var(--input-rise),
+    scale var(--input-shrink),
+    color var(--input-duration) var(--input-ease),
+    inline-size var(--input-footer) var(--input-ease),
+    margin-inline-end var(--input-footer) var(--input-ease),
+    opacity var(--input-footer) var(--input-ease),
+    filter var(--input-footer) var(--input-ease);
+}
+
+.input[data-label-style="float"]:is([data-focused], [data-filled])
+  .input__leading
+  :is(path, rect, circle, line, polyline, ellipse),
+.input[data-label-style="float"]:has(.input__control:autofill)
+  .input__leading
+  :is(path, rect, circle, line, polyline, ellipse) {
+  stroke-width: var(--input-risen-stroke);
+}
+
+/* A phone number's code width (parts/dial): registered, so another country's code eases its room
+   and the grouping after it to the new width together, while nothing else about them moves. */
+@property --input-dial-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.input__slot {
+  position: relative;
+  display: flex;
+  transition: --input-dial-width var(--input-duration) var(--input-ease);
+  flex: 1;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+
+.input__control {
+  box-sizing: border-box;
+
+  /* Room before the text that the text does not move for: none, but while a password's
+     characters blur (see `--input-reveal-room`). */
+  --input-control-room: 0px;
+
+  inline-size: calc(100% + var(--input-control-room));
+  block-size: 100%;
+  margin: 0;
+  margin-inline-start: calc(var(--input-control-room) * -1);
+  padding: 0 0 calc(var(--input-text-lift) * 2);
+
+  /* A phone number's text starts after its code, with a space's room (parts/dial gives the width). */
+  padding-inline-start: calc(
+    var(--input-dial-on, 0) * (var(--input-dial-width, 0px) + 0.3em) +
+      var(--input-control-room)
+  );
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--input-text);
+  font: inherit;
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  letter-spacing: -0.022em;
+  caret-color: var(--input-text);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+
+  /* After the cross's wipe the caret comes back softly, not in one blink. */
+  transition:
+    caret-color var(--input-duration) var(--input-ease),
+    --input-fade-start var(--input-more-fade),
+    --input-fade-end var(--input-more-fade);
+}
+
+/*
+ * Text longer than the field fades out at the edge it runs on past (input.tsx, `useEdgeFade`):
+ * by a mask, never by a colour painted over it, so it fades into whatever is behind the field.
+ */
+@property --input-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --input-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.input__control[data-more-start] {
+  --input-fade-start: 20px;
+}
+
+.input__control[data-more-end] {
+  --input-fade-end: 20px;
+}
+
+.input__control:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+}
+
+/*
+ * A browser's autofill paints its own tint over the input's box, square and past the outline. It is
+ * held off (its background is given a transition too long to ever land), and the field takes a soft tint of its own instead,
+ * inside the outline and rounded with it, while the browser offers or has filled a value.
+ */
+.input__control:autofill {
+  /* The browser's own fill is drawn only under the letters, which paint over it: never a square of
+     its colour, not even once the field is left and the browser paints it again. */
+  background-clip: text;
+  -webkit-text-fill-color: var(--input-text);
+  caret-color: var(--input-text);
+  transition: background-color 600000s;
+}
+
+/* Chrome draws a value it offers in its own face and size, off the line our text sits on: drawn
+   through the first line, the offer takes the field's own type. */
+.input__control:autofill::first-line {
+  font-family: inherit;
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  letter-spacing: -0.022em;
+}
+
+.input:has(.input__control:autofill) .input__box {
+  background: color-mix(in srgb, var(--input-text) 7%, transparent);
+}
+
+.input__control::placeholder {
+  color: var(--input-placeholder);
+  opacity: 1;
+
+  /* It comes in softly as the label rises: a phone number's grouping fades up with its code. */
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input__control:disabled {
+  cursor: not-allowed;
+}
+
+/* The browser's own clear and spin buttons give way to the field's. */
+.input__control::-webkit-search-cancel-button,
+.input__control::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+/* A phone number's digits keep their places as it is shaped. */
+.input[data-type="tel"] .input__control {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* A phone number's code stands before it as part of it, in the number's own type, lifted as the
+   text is. Laid over the field, the input's own text moved past it by padding, so the input itself
+   never moves or narrows (a password manager's icon keeps its place). At rest the field says only
+   its name; focused or filled the code fades up, a beat after the label has started up, and fades
+   out quickly as it comes back down. Only its opacity moves, so a phone keeps up. */
+.input__dial {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  padding-block-end: calc(var(--input-text-lift) * 2);
+  color: var(--input-text);
+  font-size: var(--input-type);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--input-weight);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+
+  /* Leaving, it stays where it stood until it has faded, never sliding on the way out. */
+  transition:
+    opacity var(--input-beside-out),
+    inset-inline-start 0s var(--input-beside-out-time);
+}
+
+/* A phone number's grouping, laid over the empty field after its code in the number's own type:
+   shown only while the field is focused and empty, it changes as the code does, through a blur,
+   when another country is picked. */
+.input__mask {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--input-dial-width, 0px) + 0.3em);
+  display: flex;
+  align-items: center;
+  padding-block-end: calc(var(--input-text-lift) * 2);
+  color: var(--input-placeholder);
+  font-size: var(--input-type);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--input-weight);
+  letter-spacing: 0.01em;
+  white-space: pre;
+  opacity: 0;
+  pointer-events: none;
+
+  /* Leaving, it stays where it stood until it has faded, never sliding on the way out. */
+  transition:
+    opacity var(--input-beside-out),
+    inset-inline-start 0s var(--input-beside-out-time);
+}
+
+.input[data-focused]:not([data-filled]) .input__mask {
+  opacity: 1;
+  transition:
+    opacity var(--input-beside-in),
+    inset-inline-start 0s;
+}
+
+.input[data-leading][data-label-style="float"][data-focused] .input__mask {
+  inset-inline-start: calc(
+    var(--input-dial-width, 0px) + 0.3em - var(--input-label-shift, 0px)
+  );
+}
+
+.input:is([data-focused], [data-filled]) .input__dial,
+.input:has(.input__control:autofill) .input__dial {
+  opacity: 1;
+  transition:
+    opacity var(--input-beside-in),
+    inset-inline-start 0s;
+}
+
+/*
+ * Pressed, the eye leaves the old drawing over the field (parts/reveal-ghost) and a soft edge runs
+ * across the text from its start (left to right, or right to left in a right-to-left page), through
+ * a light blur, as the cross's wipe runs back: behind it the new drawing, ahead of it the old, so the dots turn into letters (or back) one after another, in place. The edge is
+ * measured against the text's own width (`--input-reveal-width`), the same for both drawings.
+ */
+@property --input-reveal {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* Where the edge is, worked out on each drawing, which is where the movement runs. */
+.input__ghost,
+.input__slot:has(.input__ghost) .input__control {
+  --input-reveal-edge: 56px;
+  --input-control-room: var(--input-reveal-room);
+  --input-reveal-at: calc(
+    var(--input-reveal) * (var(--input-reveal-width, 100%) + var(--input-reveal-edge)) +
+      var(--input-reveal-room)
+  );
+}
+
+.input__ghost {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--input-reveal-room);
+  padding-block-end: calc(var(--input-text-lift) * 2);
+  color: var(--input-text);
+  font: inherit;
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  letter-spacing: -0.022em;
+  white-space: pre;
+  pointer-events: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent calc(var(--input-reveal-at) - var(--input-reveal-edge)),
+    #000 var(--input-reveal-at)
+  );
+  animation: input-reveal var(--input-reveal-time) var(--input-reveal-ease) forwards;
+}
+
+.input__ghost:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    transparent calc(var(--input-reveal-at) - var(--input-reveal-edge)),
+    #000 var(--input-reveal-at)
+  );
+}
+
+.input__ghost[data-masked] {
+  -webkit-text-security: disc;
+}
+
+/* The copy shows only where the field does: a long password, scrolled, is cut at the field's ends
+   as the field cuts it, never spilling past the outline. */
+.input__ghost-window {
+  position: absolute;
+  inset: 0 calc(var(--input-reveal-room) * -1);
+  overflow: hidden;
+  pointer-events: none;
+
+  /* And it fades at those ends as the field's text does there. */
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+}
+
+.input__ghost-window:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+}
+
+.input__slot:has(.input__control[data-more-start]) .input__ghost-window {
+  --input-fade-start: 20px;
+}
+
+.input__slot:has(.input__control[data-more-end]) .input__ghost-window {
+  --input-fade-end: 20px;
+}
+
+/* With an icon risen onto the outline, the text starts under it: so does its copy. */
+.input[data-leading][data-label-style="float"] .input__ghost-window {
+  inset-inline-start: calc(-1 * var(--input-label-shift, 0px) - var(--input-reveal-room));
+}
+
+/* The crossing edge is laid over the field's own fade at its ends, never in place of it: the ends
+   stay soft through the change. */
+.input__slot:has(.input__ghost) .input__control {
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 var(--input-fade-start),
+      #000 calc(100% - var(--input-fade-end)),
+      transparent
+    ),
+    linear-gradient(
+      to right,
+      #000
+        calc(
+          var(--input-reveal-at) - var(--input-reveal-edge) -
+            var(--input-reveal-scroll, 0px)
+        ),
+      transparent calc(var(--input-reveal-at) - var(--input-reveal-scroll, 0px))
+    );
+  mask-composite: intersect;
+  animation: input-reveal var(--input-reveal-time) var(--input-reveal-ease) forwards;
+}
+
+.input__slot:has(.input__ghost) .input__control:dir(rtl) {
+  mask-image:
+    linear-gradient(
+      to left,
+      transparent,
+      #000 var(--input-fade-start),
+      #000 calc(100% - var(--input-fade-end)),
+      transparent
+    ),
+    linear-gradient(
+      to left,
+      #000
+        calc(
+          var(--input-reveal-at) - var(--input-reveal-edge) -
+            var(--input-reveal-scroll, 0px)
+        ),
+      transparent calc(var(--input-reveal-at) - var(--input-reveal-scroll, 0px))
+    );
+}
+
+/* The same movement under a second name, so a quick second press starts it over. */
+.input[data-shown] .input__slot:has(.input__ghost) .input__control {
+  animation-name: input-reveal-again;
+}
+
+/* The characters pass through a light blur as they change, softest mid-way. */
+@keyframes input-reveal {
+  0% {
+    --input-reveal: 0;
+  }
+
+  45% {
+    filter: blur(2.5px);
+  }
+
+  100% {
+    --input-reveal: 1;
+  }
+}
+
+@keyframes input-reveal-again {
+  0% {
+    --input-reveal: 0;
+  }
+
+  45% {
+    filter: blur(2.5px);
+  }
+
+  100% {
+    --input-reveal: 1;
+  }
+}
+
+/* Once a floating label has taken its icon up onto the outline, the icon's room in the field is
+   empty: the text starts at the field's inset, under the icon, not indented past where it was. A
+   phone number's code comes first there, the number after it. */
+.input[data-leading][data-label-style="float"]:is([data-focused], [data-filled])
+  .input__control,
+.input[data-leading][data-label-style="float"]:has(.input__control:autofill)
+  .input__control {
+  margin-inline-start: calc(
+    -1 * var(--input-label-shift, 0px) - var(--input-control-room)
+  );
+  inline-size: calc(100% + var(--input-label-shift, 0px) + var(--input-control-room));
+}
+
+.input[data-leading][data-label-style="float"]:is([data-focused], [data-filled])
+  .input__dial,
+.input[data-leading][data-label-style="float"]:has(.input__control:autofill)
+  .input__dial {
+  inset-inline-start: calc(-1 * var(--input-label-shift, 0px));
+}
+
+/* ── Label ───────────────────────────────── */
+
+.input__label {
+  margin-block-end: 6px;
+  color: var(--input-text);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.input__required {
+  margin-inline-start: 2px;
+  color: var(--input-muted);
+}
+
+/* At rest the label stands in the middle of the slot, where the text will go; it lets presses through. */
+.input[data-label-style="float"] .input__label {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  color: var(--input-muted);
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  line-height: var(--input-label-line);
+  letter-spacing: -0.022em;
+  margin-block-end: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform-origin: top left;
+  translate: 0
+    calc((var(--input-height) - var(--input-label-line)) / 2 - var(--input-text-lift));
+  pointer-events: none;
+  transition:
+    translate var(--input-label-move, var(--input-fall)),
+    scale var(--input-fall),
+    color var(--input-duration) var(--input-ease);
+}
+
+.input[data-label-style="float"] .input__label:dir(rtl) {
+  transform-origin: top right;
+}
+
+.input[data-label-style="float"][data-focused] .input__label {
+  color: var(--input-text);
+}
+
+.input[data-label-style="float"][data-invalid] .input__label {
+  color: var(--input-error);
+}
+
+/* Focused or filled, the label rises straight up, smaller, its middle on the outline, in the gap
+   that opens there. With an icon the two rise as one row, shrinking towards the field's edge, so
+   the label closes up on its smaller icon. A browser's autofill fills the field before any script
+   hears of it, so `:autofill` raises it too. */
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__label,
+.input[data-label-style="float"]:has(.input__control:autofill) .input__label {
+  translate: calc(-1 * var(--input-label-close, 0px))
+    calc(var(--input-label-line) * var(--input-label-scale) / -2);
+  scale: var(--input-label-scale);
+  font-weight: var(--input-risen-weight);
+  transition:
+    translate var(--input-label-move, var(--input-rise)),
+    scale var(--input-shrink),
+    color var(--input-duration) var(--input-ease);
+}
+
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__label:dir(rtl),
+.input[data-label-style="float"]:has(.input__control:autofill) .input__label:dir(rtl) {
+  translate: var(--input-label-close, 0)
+    calc(var(--input-label-line) * var(--input-label-scale) / -2);
+}
+
+/* A placeholder would sit under the resting label: it shows once the label has risen. */
+.input[data-label-style="float"]:not([data-focused]) .input__control::placeholder {
+  color: transparent;
+}
+
+/* ── Clear, eye and action ───────────────── */
+
+/* Both are 44px touch targets reaching into the field's padding, so the glyph lines up with it. */
+.input__clear,
+.input-eye {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline-end: -12px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.input__clear {
+  /* Further out than the eye: the cross is the smaller drawing, and its tips stand where the eye's
+     edge does. */
+  margin-inline-end: -16px;
+  visibility: hidden;
+  pointer-events: none;
+
+  /* Leaving, it stops being there only once its glyph has softened away. */
+  transition: visibility 0s var(--input-duration);
+}
+
+.input__clear[data-shown] {
+  visibility: visible;
+  pointer-events: auto;
+  transition: visibility 0s;
+}
+
+/* What moves is the glyph, never the button: the button keeps its whole 44px under the finger
+   while the glyph gives, so a tap anywhere in it clears, not only one on the cross. */
+.input__clear-glyph {
+  inline-size: 22px;
+  block-size: 22px;
+  overflow: visible;
+  opacity: 0;
+  filter: blur(4px);
+  scale: 0.6;
+  transition:
+    opacity var(--input-duration) var(--input-ease),
+    filter var(--input-duration) var(--input-ease),
+    scale var(--input-duration) var(--input-ease);
+}
+
+.input__clear[data-shown] .input__clear-glyph {
+  opacity: 1;
+  filter: none;
+  scale: 1;
+  transition:
+    opacity var(--input-duration) var(--input-ease),
+    filter var(--input-duration) var(--input-ease),
+    scale var(--input-pop);
+}
+
+.input__clear[data-shown]:active .input__clear-glyph {
+  scale: 0.84;
+  transition: scale var(--input-press);
+}
+
+.input__clear-glyph path {
+  fill: none;
+  stroke: var(--input-text);
+
+  /* The outline's 2px, in a 20-unit drawing shown 22px wide. */
+  stroke-width: 1.82;
+  stroke-linecap: round;
+}
+
+/* The eye is drawn as the outline is, in its ink and its weight: at rest, focused or wrong.
+   Under a press its glyph gives a little, as the cross's does, the button keeping its whole 44px. */
+.input-eye {
+  color: var(--input-line);
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input-eye:disabled {
+  cursor: not-allowed;
+}
+
+.input__clear:focus-visible,
+.input-eye:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--input-ring) var(--input-text);
+}
+
+.input[data-focused] .input-eye {
+  color: var(--input-text);
+}
+
+.input[data-invalid] .input-eye {
+  color: var(--input-error);
+}
+
+.input-eye__glyph {
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: currentcolor;
+
+  /* The outline's 2px, in a 24-unit drawing shown 22px wide. */
+  stroke-width: 2.18;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: scale var(--input-press-back);
+}
+
+.input-eye:active .input-eye__glyph {
+  scale: 0.88;
+  transition: scale var(--input-press);
+}
+
+/*
+ * A hidden password's dots are as wide as a letter on average (a disc is 0.41em of its size, a
+ * letter about 0.51em of the text's), and so larger: shown or hidden, the text keeps its place.
+ * Discs sit on the baseline, below a letter's middle: they are lifted 2px more than the letters, to
+ * the middle of the line the letters fill.
+ */
+.input[data-filled]:not([data-shown]) .input__control[type="password"],
+.input__ghost[data-masked] {
+  padding-block-end: calc(var(--input-text-lift) * 2 + 4px);
+  font-size: calc(var(--input-type) * 1.25);
+  letter-spacing: 0;
+}
+
+/* Struck out, the line draws from its top left down to its bottom right; taken back, it goes on
+   the same way, its top end following down after it, rather than running back up. The dash is the
+   line's length, with as long a gap before it: offset 1 is the dash still ahead of the line, 0 on
+   it, -1 gone past its end. Both ways on a soft in-and-out curve, the taking back a little
+   slower, so the line glides off rather than snapping away. */
+.input-eye__slash {
+  --input-strike-ease: cubic-bezier(0.6, 0, 0.3, 1);
+
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: -1;
+  transition: stroke-dashoffset var(--input-strike-out) var(--input-strike-ease);
+}
+
+/* The gap around the stroke, as wide as the stroke and a little room either side of it. */
+.input-eye__gap {
+  stroke: #000;
+  stroke-width: 5.5;
+}
+
+.input[data-shown] .input-eye__slash {
+  stroke-dashoffset: 0;
+  animation: input-eye-strike var(--input-strike-in) var(--input-strike-ease);
+}
+
+/* Drawn in from ahead of the line each time, whatever end it was taken away at. */
+@keyframes input-eye-strike {
+  0% {
+    stroke-dashoffset: 1;
+  }
+}
+
+.input__trailing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: 8px;
+  color: var(--input-muted);
+}
+
+/* ── Under the field ─────────────────────── */
+
+.input__notice {
+  margin: 6px 0 0;
+  padding-inline: var(--input-inset);
+  color: var(--input-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Kept in the page while it has nothing to say, so its words are read out as they come: then it
+   takes no room. */
+.input__notice:empty {
+  margin-block-start: 0;
+}
+
+/* The line under the field opens its room and shuts it on a soft ease (grid rows from 0 to its
+   height), so what follows the field moves with it instead of jumping. */
+.input__footer-room {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--input-footer) var(--input-ease);
+}
+
+.input__footer-room[data-open] {
+  grid-template-rows: 1fr;
+}
+
+/* The hint and the count share one line, each its 18px: lined up by that line, not by a baseline,
+   which the count's drums do not have (so the count would stand high and the line grow). */
+.input__footer {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-block-size: 0;
+  overflow: hidden;
+  padding-block-start: 6px;
+  padding-inline: var(--input-inset);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Empty, the line takes no room; it stays in the page, so a message that appears in it is read out. */
+
+.input__message {
+  flex: 1;
+  margin: 0;
+  color: var(--input-muted);
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input[data-invalid] .input__message {
+  color: var(--input-error);
+}
+
+/* ── Counter (parts/counter) ── */
+
+.input-counter {
+  /* A flex box, not a line: its drums then lay no taller line box than the hint's 18px. */
+  display: flex;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--input-muted);
+  font-variant-numeric: tabular-nums;
+  animation: input-note-in var(--input-footer) var(--input-ease) both;
+}
+
+/* Switched off, the count fades away through a blur as a hint does, then goes. */
+.input-counter[data-leaving] {
+  animation: input-note-out var(--input-footer) var(--input-ease) both;
+}
+
+/* Changed, the line's words cross-fade: the old ones soften away where they stand as the new ones
+   come up out of a blur (lib/rolling-note's two lines, one over the other). */
+.input__note-window {
+  display: grid;
+}
+
+.input__note-line {
+  grid-area: 1 / 1;
+}
+
+/* The code's line is as wide as its words, so its width can be measured (parts/dial). */
+.input__dial .input__note-line {
+  inline-size: max-content;
+}
+
+.input__note-line[data-roll="in"] {
+  animation: input-note-in var(--input-footer) var(--input-ease) both;
+}
+
+/* Out within lib/rolling-note's 320ms (--input-footer), when it takes the old line away. */
+.input__note-line[data-roll="out"] {
+  animation: input-note-out var(--input-footer) var(--input-ease) both;
+}
+
+@keyframes input-note-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+@keyframes input-note-out {
+  to {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+/* The count turns place by place, each digit a drum behind a soft window, as
+   lib/rolling-number does: a drum's glyphs stand still and only the drum moves. */
+.input-counter__count {
+  display: inline-flex;
+  direction: ltr;
+}
+
+/* Typing on at the limit, the count tries to turn on, knocks against it and drops back onto the
+   limit, settling with a small bounce. */
+.input-counter__now {
+  display: inline-flex;
+}
+
+.input-counter__now[data-bump] {
+  animation: input-count-bump var(--input-bump) linear;
+}
+
+@keyframes input-count-bump {
+  0% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  28% {
+    translate: 0 -5px;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.4);
+  }
+
+  48% {
+    translate: 0 1.5px;
+    animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
+  }
+
+  72% {
+    translate: 0 -0.5px;
+    animation-timing-function: ease-in-out;
+  }
+
+  100% {
+    translate: 0 0;
+  }
+}
+
+.input-counter__column {
+  position: relative;
+  overflow: hidden;
+  inline-size: 0.28em;
+  block-size: 18px;
+}
+
+.input-counter__column[data-kind="digit"] {
+  inline-size: 1ch;
+  mask-image: linear-gradient(to bottom, transparent, #000 25%, #000 75%, transparent);
+}
+
+.input-counter__column[data-motion="in"] {
+  animation: input-column-open var(--input-roll) var(--input-ease) backwards;
+}
+
+.input-counter__column[data-motion="out"] {
+  animation: input-column-close var(--input-roll) var(--input-ease) forwards;
+}
+
+.input-counter__drum {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(var(--input-counter-at) * -100%);
+  block-size: 100%;
+  transition: inset-block-start var(--input-roll) cubic-bezier(0.22, 1.3, 0.36, 1)
+    calc(var(--input-counter-order) * var(--input-roll-stagger));
+}
+
+.input-counter__glyph {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(var(--input-counter-glyph) * 100%);
+  block-size: 100%;
+  text-align: center;
+}
+
+@keyframes input-column-open {
+  from {
+    inline-size: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes input-column-close {
+  to {
+    inline-size: 0;
+    opacity: 0;
+  }
+}
+
+/* Read out, never seen. */
+.input__unseen,
+.input-counter__unseen,
+.input-meter__unseen {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Strength meter (parts/meter, parts/meter-line) ── */
+
+/* Registered, so a change of how far it is filled eases, and every segment follows it frame by frame. */
+@property --input-meter-fill {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/*
+ * The bar lies in the outline's bottom line, as the risen label lies in its top line: the line parts
+ * for it, with the same room either side, and ends round there. The line never parts on the
+ * corner's curve: it runs on until it is straight (or to where the text starts, if that is further
+ * in), and the bar begins one room after it. As thick as the line.
+ */
+.input[data-edge] {
+  --input-meter-gap: max(
+    calc(var(--input-inset) - var(--input-notch-room)),
+    var(--input-radius)
+  );
+  --input-meter-inset: calc(var(--input-meter-gap) + var(--input-notch-room));
+}
+
+.input[data-edge] .input__outline {
+  mask:
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0) 50% 100% / calc(100% - 2 * var(--input-meter-gap))
+      var(--input-edge) no-repeat;
+  mask-composite: exclude;
+}
+
+/* At rest the bar is the line itself: four pieces closed up, in the line's ink, filling its gap.
+   Focused or holding a password, the line steps back and the pieces part into islands, each taking
+   the track's colour, as the label rises out of the top line. */
+.input-meter {
+  /* The ink of the line it lies in: at rest, focused or wrong. */
+  --input-meter-line: var(--input-line);
+  --input-meter-part: 320ms var(--input-ease);
+
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: var(--input-meter-gap);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  block-size: var(--input-ring);
+  pointer-events: none;
+  transition:
+    --input-meter-fill var(--input-meter-grow) var(--input-ease),
+    inset-inline var(--input-meter-part),
+    gap var(--input-meter-part);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter {
+  inset-inline: var(--input-meter-inset);
+  gap: 4px;
+}
+
+.input[data-focused] .input-meter {
+  --input-meter-line: var(--input-text);
+}
+
+.input[data-invalid] .input-meter {
+  --input-meter-line: var(--input-error);
+}
+
+/* The line's two round ends, on either side of its gap: half a disc each, reaching into the gap
+   only, so nothing is drawn twice over a see-through line. Only once the line has parted. */
+.input-meter::before,
+.input-meter::after {
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: calc(var(--input-ring) / 2);
+  block-size: var(--input-ring);
+  background: var(--input-meter-line);
+  content: "";
+  opacity: 0;
+  transition:
+    background-color var(--input-duration) var(--input-ease),
+    opacity var(--input-meter-part);
+}
+
+.input-meter::before {
+  inset-inline-start: calc(-1 * var(--input-notch-room));
+  border-start-end-radius: var(--input-ring);
+  border-end-end-radius: var(--input-ring);
+}
+
+.input-meter::after {
+  inset-inline-end: calc(-1 * var(--input-notch-room));
+  border-start-start-radius: var(--input-ring);
+  border-end-start-radius: var(--input-ring);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter::before,
+.input:is([data-focused], [data-filled]) .input-meter::after {
+  opacity: 1;
+}
+
+:is(.input-meter, .input-meter__line)[data-score="2"] {
+  --input-meter: var(--input-fair);
+}
+
+:is(.input-meter, .input-meter__line)[data-score="3"] {
+  --input-meter: var(--input-good);
+}
+
+:is(.input-meter, .input-meter__line)[data-score="4"] {
+  --input-meter: var(--input-strong);
+}
+
+/* One bar in four pieces: rounded only at its two far ends, square where the pieces part. */
+.input-meter__segment {
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--input-meter-line);
+  transition:
+    background-color var(--input-meter-part),
+    border-radius var(--input-meter-part);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter__segment {
+  background: var(--input-track);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter__segment:first-child {
+  border-start-start-radius: var(--input-ring);
+  border-end-start-radius: var(--input-ring);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter__segment:last-child {
+  border-start-end-radius: var(--input-ring);
+  border-end-end-radius: var(--input-ring);
+}
+
+/* Each piece fills with its share of the whole: the next begins once the one before is full. Its
+   moving end is rounded as the bar's far ends are, and square again once the piece is full. */
+.input-meter__segment::before {
+  --input-meter-share: clamp(0, var(--input-meter-fill) - var(--input-meter-segment), 1);
+
+  display: block;
+  inline-size: calc(var(--input-meter-share) * 100%);
+  block-size: 100%;
+  border-start-end-radius: clamp(
+    0px,
+    (1 - var(--input-meter-share)) * 1000px,
+    var(--input-ring)
+  );
+  border-end-end-radius: clamp(
+    0px,
+    (1 - var(--input-meter-share)) * 1000px,
+    var(--input-ring)
+  );
+  background: var(--input-meter);
+  content: "";
+  transition: background-color var(--input-duration) var(--input-ease);
+}
+
+/* The hint line, when it gives the strength: one line, never wrapped. The rules are worded to fit
+   beside the verdict; a longer one of your own fades out at the field's edge (the fade is the
+   line's last 20px, so words that fit are untouched). The spaces between its parts are for screen
+   readers; on screen the gap spaces them. */
+.input-meter__line {
+  --input-meter-blur-room: 6px;
+
+  display: flex;
+  gap: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 20px - var(--input-meter-blur-room)),
+    transparent calc(100% - var(--input-meter-blur-room))
+  );
+
+  /* Room past the words at both ends, so a line fading through a blur is not cut at the edge. */
+  margin-inline: calc(-1 * var(--input-meter-blur-room));
+  padding-inline: var(--input-meter-blur-room);
+}
+
+.input-meter__line:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    #000 calc(100% - 20px - var(--input-meter-blur-room)),
+    transparent calc(100% - var(--input-meter-blur-room))
+  );
+}
+
+.input-meter__word {
+  flex: none;
+  color: var(--input-meter);
+  font-weight: 600;
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input-meter__rule {
+  color: var(--input-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input {
+    --input-rise: 0s;
+    --input-shrink: 0s;
+    --input-fall: 0s;
+  }
+
+  .input__outline,
+  .input__notch,
+  .input__slot,
+  .input__leading,
+  .input__label,
+  .input__clear,
+  .input__clear-glyph,
+  .input-eye__glyph,
+  .input-eye,
+  .input-eye__slash,
+  .input-meter,
+  .input-meter__segment,
+  .input-meter__segment::before,
+  .input-meter__word,
+  .input__footer-room,
+  .input-counter__drum,
+  .input__box::before,
+  .input[data-invalid] .input__box::before {
+    transition: none;
+  }
+
+  .input__note-line[data-roll],
+  .input-counter,
+  .input-counter__column[data-motion],
+  .input__leading[data-arriving],
+  .input-eye__slash,
+  .input-counter__now[data-bump] {
+    animation: none;
+  }
+
+  .input__note-line[data-roll="out"],
+  .input-counter__column[data-motion="out"] {
+    display: none;
+  }
+}
+
+/* The cross wipes the text away from its end (right to left, or left to right in a right-to-left
+   page): the words dissolve, softening, as if rubbed out, before the field empties (input.tsx
+   waits as long). */
+@property --input-wipe {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.input__control[data-erasing] {
+  caret-color: transparent;
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--input-wipe),
+    #000 calc(var(--input-wipe) + 30%)
+  );
+  animation: input-erase var(--input-erase) cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+.input__control[data-erasing]:dir(rtl) {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--input-wipe),
+    #000 calc(var(--input-wipe) + 30%)
+  );
+}
+
+@keyframes input-erase {
+  from {
+    --input-wipe: -30%;
+  }
+
+  to {
+    --input-wipe: 100%;
+
+    filter: blur(3px);
+    opacity: 0.4;
+  }
+}

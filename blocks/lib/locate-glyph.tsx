@@ -95,10 +95,17 @@ export function LocateGlyph({
   prefix,
   phase,
   filled = false,
+  foundAfterMs = 0,
 }: {
   prefix: string;
   phase: LocatePhase;
   filled?: boolean;
+  /**
+   * Found, the arrow holds this long before it swings down: so a block can have something else
+   * move first and the swing follow from it (a tile's hop, the arrow falling as it comes down).
+   * @default 0
+   */
+  foundAfterMs?: number;
 }) {
   const shapeRef = useRef<SVGPathElement>(null);
   // Positions and speeds now. Only the frame loop changes them, writing straight to the path.
@@ -139,12 +146,16 @@ export function LocateGlyph({
       const seconds = (now - startedAt) / MS_PER_SECOND;
       const stillPin = state.morph.value > HALF_FOLDED;
       let heading = REST_TURN_DEG;
-      if (phase === "found") {
+      const holding = phase === "found" && now - startedAt < foundAfterMs;
+      if (holding) {
+        // Not yet: it comes to a stop where it is, until the swing down is due.
+        heading = state.angle.value;
+      } else if (phase === "found") {
         heading = 0;
         const settled =
           Math.abs(state.angle.value) < SETTLED_DEG &&
           Math.abs(state.angle.speed) < SETTLED_SPEED;
-        if (settled || now - startedAt > PIN_LATEST_MS) pinning = true;
+        if (settled || now - startedAt > foundAfterMs + PIN_LATEST_MS) pinning = true;
       } else if (stillPin) {
         // A pin turns back into the arrow where it is before the arrow moves.
         heading = state.angle.value;
@@ -157,7 +168,8 @@ export function LocateGlyph({
       }
       const morphTarget = pinning ? 1 : 0;
       const dropTarget = PIN_DROP * morphTarget;
-      if (phase === "found") pendulum(state.angle, heading, MAGNET, dt);
+      if (holding) spring(state.angle, heading, BALANCE, dt);
+      else if (phase === "found") pendulum(state.angle, heading, MAGNET, dt);
       else spring(state.angle, heading, phase === "locating" ? BALANCE : HOME, dt);
       spring(state.drop, dropTarget, resting && fromPin ? FALL : CALM, dt);
       spring(state.morph, morphTarget, MORPH, dt);
@@ -179,7 +191,7 @@ export function LocateGlyph({
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [phase, reducedMotion]);
+  }, [phase, reducedMotion, foundAfterMs]);
 
   return (
     <svg

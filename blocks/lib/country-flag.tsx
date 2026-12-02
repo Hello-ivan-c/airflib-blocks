@@ -6,36 +6,38 @@
  */
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 
 import { COUNTRY_FLAG_CODES, FLAG_MODULES } from "./country-flags";
 
 /** Flags already loaded, by code: shown at once the next time, with no wait. */
 const loaded = new Map<string, string>();
+/** The first letters whose chunk is on its way, so two flags of one letter load it once. */
+const loading = new Set<string>();
+/** Told whenever flags arrive. */
+const listeners = new Set<() => void>();
 
 /** Whether the set has a flag for this ISO 3166-1 alpha-2 code. */
 export function hasCountryFlag(code: string | undefined): code is string {
   return code !== undefined && COUNTRY_FLAG_CODES.has(code.toUpperCase());
 }
 
-/** The flag's image, once loaded; `undefined` while it loads or when the set has none. */
-export function useCountryFlag(code: string | undefined): string | undefined {
+/**
+ * The flag's image, once loaded; `undefined` while it loads, when the set has none, or when its
+ * chunk failed to load (the place stays held). The server and the first render of a hydrating page
+ * see no flag, so the two always agree; a flag already loaded shows at once everywhere else.
+ */
+function useCountryFlag(code: string | undefined): string | undefined {
   const key = code?.toUpperCase();
-  // Bumped when a flag arrives, so the render reads it from `loaded`.
-  const [, setArrived] = useState(0);
+  const flag = useSyncExternalStore(
+    subscribe,
+    () => (key === undefined ? undefined : loaded.get(key)),
+    () => undefined,
+  );
   useEffect(() => {
-    const load = key === undefined ? undefined : FLAG_MODULES.get(key.charAt(0));
-    if (key === undefined || load === undefined || loaded.has(key)) return;
-    let current = true;
-    void load().then((module) => {
-      for (const [code, flag] of Object.entries(module.FLAGS)) loaded.set(code, flag);
-      if (current) setArrived((count) => count + 1);
-    });
-    return () => {
-      current = false;
-    };
+    if (key !== undefined) load(key);
   }, [key]);
-  return key === undefined ? undefined : loaded.get(key);
+  return flag;
 }
 
 export function CountryFlag({
@@ -56,4 +58,31 @@ export function CountryFlag({
   return (
     <img className={className} src={src} alt="" draggable={false} decoding="async" />
   );
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Loads the chunk of flags this code's first letter is in, unless it is loaded or on its way. */
+function load(key: string) {
+  const letter = key.charAt(0);
+  const chunk = FLAG_MODULES.get(letter);
+  if (chunk === undefined || loaded.has(key) || loading.has(letter)) return;
+  loading.add(letter);
+  void chunk()
+    .then((module) => {
+      for (const [code, flag] of Object.entries(module.FLAGS)) loaded.set(code, flag);
+      for (const listener of listeners) listener();
+    })
+    .catch(() => {
+      // Offline or a deploy that moved the chunk: the place stays held, and the next flag of this
+      // letter to show tries again.
+    })
+    .finally(() => {
+      loading.delete(letter);
+    });
 }

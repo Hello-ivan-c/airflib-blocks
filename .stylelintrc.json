@@ -4,7 +4,7 @@
     "selector-class-pattern": [
       "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:__[a-z0-9]+(?:-[a-z0-9]+)*)?$",
       {
-        "message": "Use block-name or block-name__part (STANDARD 4.3)"
+        "message": "Use block-name or block-name__part"
       }
     ],
     "selector-id-pattern": null,
