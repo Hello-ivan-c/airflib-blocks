@@ -21,9 +21,17 @@ export interface GlassFieldOptions {
 }
 
 export interface GlassMaps {
-  /** Size of each map, in map pixels. */
+  /**
+   * Size of the map, in map pixels: only the area around the panes, so the picture handed to the
+   * filter, and the filter's own work, stay as small as the glass.
+   */
   width: number;
   height: number;
+  /** Where that area starts in the sheet, in map pixels. */
+  left: number;
+  top: number;
+  /** Map pixels per CSS px. */
+  scale: number;
   /**
    * Red and green: which way and how far to look, 128 = straight through, 0/255 = the full bend.
    * Alpha: the mask, so the same image shapes the glass where a mask is needed.
@@ -85,16 +93,31 @@ export function glassMaps(
   options: GlassFieldOptions,
 ): GlassMaps {
   const { scale, merge, depth } = options;
-  const width = Math.max(1, Math.round(options.width * scale));
-  const height = Math.max(1, Math.round(options.height * scale));
-  const lens = new Uint8ClampedArray(width * height * RGBA);
-  const distance = new Float32Array(width * height).fill(Number.POSITIVE_INFINITY);
+  const sheetWidth = Math.max(1, Math.round(options.width * scale));
+  const sheetHeight = Math.max(1, Math.round(options.height * scale));
   const step = 1 / scale;
   const reach = depth;
   // The slope is read across a wide window: where two edges meet in a thin neck their slopes cancel
   // there, so the bend fades to nothing on the neck's crest instead of flipping into a seam.
   const window = Math.max(1, Math.round(depth * SLOPE_WINDOW_SHARE * scale));
-  const area = paneBounds(panes, merge + 2 * step, scale, width, height);
+  const area = paneBounds(panes, merge + 2 * step, scale, sheetWidth, sheetHeight);
+  if (area.right <= area.left || area.bottom <= area.top) {
+    return {
+      width: 1,
+      height: 1,
+      left: 0,
+      top: 0,
+      scale,
+      lens: new Uint8ClampedArray(RGBA),
+    };
+  }
+  const width = area.right - area.left;
+  const height = area.bottom - area.top;
+  const lens = new Uint8ClampedArray(width * height * RGBA);
+  const distance = new Float32Array(width * height).fill(Number.POSITIVE_INFINITY);
+  /** A sheet pixel's place in the area's own arrays. */
+  const index = (col: number, row: number) =>
+    (row - area.top) * width + (col - area.left);
 
   for (let row = area.top; row < area.bottom; row++) {
     for (let col = area.left; col < area.right; col++) {
@@ -104,8 +127,8 @@ export function glassMaps(
         panes,
         merge,
       );
-      distance[row * width + col] = value;
-      const pixel = (row * width + col) * RGBA;
+      distance[index(col, row)] = value;
+      const pixel = index(col, row) * RGBA;
       const cover = Math.round(clamp01(PIXEL_CENTRE - value * scale) * OPAQUE);
       // The lens image carries the glass's shape in its alpha too, so the one picture is both the
       // filter's lens and the surface's mask.
@@ -116,8 +139,10 @@ export function glassMaps(
   }
   const at = (col: number, row: number) =>
     distance[
-      Math.min(Math.max(row, 0), height - 1) * width +
-        Math.min(Math.max(col, 0), width - 1)
+      index(
+        Math.min(Math.max(col, area.left), area.right - 1),
+        Math.min(Math.max(row, area.top), area.bottom - 1),
+      )
     ] ?? 0;
   // A pressed pane flattens, and only its own glass: each point takes the press of the pane nearest it.
   const pressed = panes.some((pane) => (pane.press ?? 0) > 0);
@@ -148,12 +173,12 @@ export function glassMaps(
       const steepness = Math.min((length * scale) / (2 * window), 1);
       const bend =
         bevel(inside, pressed ? depth * flattening(col, row) : depth) * steepness;
-      const pixel = (row * width + col) * RGBA;
+      const pixel = index(col, row) * RGBA;
       lens[pixel + RED] = Math.round(MID + nx * bend * HALF_RANGE);
       lens[pixel + GREEN] = Math.round(MID + ny * bend * HALF_RANGE);
     }
   }
-  return { width, height, lens };
+  return { width, height, left: area.left, top: area.top, scale, lens };
 }
 
 /** The difference of two measures, with "far outside" (not measured) counted as just past the reach. */

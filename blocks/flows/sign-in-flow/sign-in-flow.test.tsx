@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   SignInFlow,
+  type SignInFlowButtonProps,
   type SignInFlowCodeProps,
   type SignInFlowFieldProps,
   type SignInFlowProps,
@@ -57,6 +58,15 @@ function OwnCode({
       {error === false ? null : <span role="alert">{error}</span>}
       {typeof success === "string" ? <span>{success}</span> : null}
     </div>
+  );
+}
+
+/** A button of your own: the flow's props on a real button, the flow's words and spinner inside. */
+function OwnButton({ kind, children, ...rest }: SignInFlowButtonProps) {
+  return (
+    <button data-own={kind} {...rest}>
+      {children}
+    </button>
   );
 }
 
@@ -154,6 +164,42 @@ describe("SignInFlow", () => {
     });
   });
 
+  it("draws the main button and each provider with your own, and the road keeps working", async () => {
+    const backend = renderFlow({
+      password: false,
+      providers: ["google"],
+      slots: { field: OwnField, code: OwnCode, button: OwnButton },
+    });
+
+    expect(screen.getByRole("button", { name: /Google/ })).toHaveAttribute(
+      "data-own",
+      "provider",
+    );
+    type("Email", ACCOUNT.identifier);
+    const main = screen.getByRole("button", { name: "Continue" });
+    expect(main).toHaveAttribute("data-own", "main");
+    expect(main).toHaveAttribute("type", "submit");
+    press("Continue");
+    await waitFor(() => {
+      expect(document.querySelector('[data-screen="code"]')).not.toBeNull();
+    });
+    expect(backend.onSendCode).toHaveBeenCalledWith({ ...ACCOUNT, purpose: "sign-in" });
+  });
+
+  it("marks a field that is not whole without words when its label is empty", () => {
+    const backend = renderFlow({ password: false, labels: { invalidEmail: "" } });
+
+    type("Email", "ada");
+    press("Continue");
+
+    expect(screen.getByRole("textbox", { name: "Email" })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(backend.onSendCode).not.toHaveBeenCalled();
+  });
+
   it("signs up when told so, with the terms line, and draws no switch of its own", () => {
     const { rerender } = render(<SignInFlow />);
     expect(screen.getByRole("form", { name: "Sign in" })).toBeInTheDocument();
@@ -173,6 +219,10 @@ describe("SignInFlow", () => {
       "href",
       "/privacy",
     );
+
+    // Signing in shows it too: a code or a provider can make the account.
+    rerender(<SignInFlow terms />);
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument();
   });
 
   it("refuses an email that is not whole, and asks nothing of the backend", () => {

@@ -33,15 +33,10 @@ export function lensBleed({
 
 export interface LiquidFilterProps {
   id: string;
-  /** Size of the glass, in CSS px. */
-  width: number;
-  height: number;
   /**
-   * How far past the glass the filter reads, on every side: its edge looks out past itself, and a
-   * backdrop filter has nothing to show from outside its own box.
+   * Receives the lens image, so its picture can change every frame without a render. The lens feed
+   * (lib/liquid-lens) also sizes the filter and the lens to the glass's area as it hands each over.
    */
-  bleed: number;
-  /** Receives the lens image, so its picture can change every frame without a render. */
   lensRef: Ref<SVGFEImageElement>;
   /** The furthest the edge bends what is behind it, in px. */
   refraction: number;
@@ -55,9 +50,6 @@ export interface LiquidFilterProps {
 
 export function LiquidFilter({
   id,
-  width,
-  height,
-  bleed,
   lensRef,
   refraction,
   dispersion,
@@ -87,21 +79,11 @@ export function LiquidFilter({
         id={id}
         x="0"
         y="0"
-        width={width + bleed * 2}
-        height={height + bleed * 2}
         filterUnits="userSpaceOnUse"
         colorInterpolationFilters="sRGB"
       >
         <feGaussianBlur in="SourceGraphic" stdDeviation={blur} result="frost" />
-        <feImage
-          ref={lensRef}
-          x={bleed}
-          y={bleed}
-          width={width}
-          height={height}
-          preserveAspectRatio="none"
-          result="lens"
-        />
+        <feImage ref={lensRef} preserveAspectRatio="none" result="lens" />
         {split ? (
           <>
             {channels.map(([channel, amount]) => (

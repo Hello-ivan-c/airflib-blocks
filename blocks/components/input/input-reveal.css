@@ -1,0 +1,178 @@
+/*
+ * Pressed, the eye leaves the old drawing over the field (parts/reveal-ghost) and a soft edge runs
+ * across the text from its start (left to right, or right to left in a right-to-left page), through
+ * a light blur, as the cross's wipe runs back: behind it the new drawing, ahead of it the old, so
+ * the dots turn into letters (or back) one after another, in place. The edge is measured against
+ * the text's own width (`--input-reveal-width`), the same for both drawings. A section of
+ * input.css, which holds the tokens these rules read.
+ */
+@property --input-reveal {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* Where the edge is, worked out on each drawing, which is where the movement runs. */
+.input__ghost,
+.input__slot:has(.input__ghost) .input__control {
+  --input-reveal-edge: 56px;
+  --input-control-room: var(--input-reveal-room);
+  --input-reveal-at: calc(
+    var(--input-reveal) * (var(--input-reveal-width, 100%) + var(--input-reveal-edge)) +
+      var(--input-reveal-room)
+  );
+}
+
+.input__ghost {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--input-reveal-room);
+  padding-block-end: calc(var(--input-text-lift) * 2);
+  color: var(--input-text);
+  font: inherit;
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  letter-spacing: -0.022em;
+  white-space: pre;
+  pointer-events: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent calc(var(--input-reveal-at) - var(--input-reveal-edge)),
+    #000 var(--input-reveal-at)
+  );
+  animation: input-reveal var(--input-reveal-time) var(--input-reveal-ease) forwards;
+}
+
+.input__ghost:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    transparent calc(var(--input-reveal-at) - var(--input-reveal-edge)),
+    #000 var(--input-reveal-at)
+  );
+}
+
+.input__ghost[data-masked] {
+  -webkit-text-security: disc;
+}
+
+/* The copy shows only where the field does: a long password, scrolled, is cut at the field's ends
+   as the field cuts it, never spilling past the outline. */
+.input__ghost-window {
+  position: absolute;
+  inset: 0 calc(var(--input-reveal-room) * -1);
+  overflow: hidden;
+  pointer-events: none;
+
+  /* And it fades at those ends as the field's text does there. */
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+}
+
+.input__ghost-window:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+}
+
+.input__slot:has(.input__control[data-more-start]) .input__ghost-window {
+  --input-fade-start: 20px;
+}
+
+.input__slot:has(.input__control[data-more-end]) .input__ghost-window {
+  --input-fade-end: 20px;
+}
+
+/* With an icon risen onto the outline, the text starts under it: so does its copy. */
+.input[data-leading][data-label-style="float"] .input__ghost-window {
+  inset-inline-start: calc(-1 * var(--input-label-shift, 0px) - var(--input-reveal-room));
+}
+
+/* The crossing edge is laid over the field's own fade at its ends, never in place of it: the ends
+   stay soft through the change. */
+.input__slot:has(.input__ghost) .input__control {
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 var(--input-fade-start),
+      #000 calc(100% - var(--input-fade-end)),
+      transparent
+    ),
+    linear-gradient(
+      to right,
+      #000
+        calc(
+          var(--input-reveal-at) - var(--input-reveal-edge) -
+            var(--input-reveal-scroll, 0px)
+        ),
+      transparent calc(var(--input-reveal-at) - var(--input-reveal-scroll, 0px))
+    );
+  mask-composite: intersect;
+  animation: input-reveal var(--input-reveal-time) var(--input-reveal-ease) forwards;
+}
+
+.input__slot:has(.input__ghost) .input__control:dir(rtl) {
+  mask-image:
+    linear-gradient(
+      to left,
+      transparent,
+      #000 var(--input-fade-start),
+      #000 calc(100% - var(--input-fade-end)),
+      transparent
+    ),
+    linear-gradient(
+      to left,
+      #000
+        calc(
+          var(--input-reveal-at) - var(--input-reveal-edge) -
+            var(--input-reveal-scroll, 0px)
+        ),
+      transparent calc(var(--input-reveal-at) - var(--input-reveal-scroll, 0px))
+    );
+}
+
+/* The same movement under a second name, so a quick second press starts it over. */
+.input[data-shown] .input__slot:has(.input__ghost) .input__control {
+  animation-name: input-reveal-again;
+}
+
+/* The characters pass through a light blur as they change, softest mid-way. */
+@keyframes input-reveal {
+  0% {
+    --input-reveal: 0;
+  }
+
+  45% {
+    filter: blur(2.5px);
+  }
+
+  100% {
+    --input-reveal: 1;
+  }
+}
+
+@keyframes input-reveal-again {
+  0% {
+    --input-reveal: 0;
+  }
+
+  45% {
+    filter: blur(2.5px);
+  }
+
+  100% {
+    --input-reveal: 1;
+  }
+}

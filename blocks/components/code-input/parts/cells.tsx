@@ -81,6 +81,7 @@ export function CodeInputCells({
             data-filled={char === undefined ? undefined : ""}
             data-active={focusShown && index === activeBox ? "" : undefined}
           >
+            {/* Keyed by what they are: a ghost numbered 1 beside the digit "1" would share its key. */}
             {char === undefined ? null : (
               <Char
                 key={char}
@@ -91,7 +92,7 @@ export function CodeInputCells({
               />
             )}
             {falls.gone?.box === index && char === undefined ? (
-              <span key={falls.gone.id} className={`${PREFIX}__gone`}>
+              <span key={`gone-${String(falls.gone.id)}`} className={`${PREFIX}__gone`}>
                 {masked && !falls.gone.shown ? (
                   <span className={`${PREFIX}__dot`} />
                 ) : (
@@ -100,7 +101,10 @@ export function CodeInputCells({
               </span>
             ) : null}
             {falls.ghost?.box === index ? (
-              <span key={falls.ghost.id} className={`${PREFIX}__ghost`}>
+              <span
+                key={`ghost-${String(falls.ghost.id)}`}
+                className={`${PREFIX}__ghost`}
+              >
                 {falls.ghost.char}
               </span>
             ) : null}

@@ -1,7 +1,8 @@
 /**
  * Input's password, between its dots and its letters: shown or hidden, what was drawn stays a
  * moment longer, laid over the field, and a soft edge crossing from the text's start turns it into
- * the other drawing. Dots are as wide as a letter (input.css), so the two cross in place, without moving.
+ * the other drawing. Dots are as wide as a letter (input-actions.css), so the two cross in place,
+ * without moving.
  * Docs: https://airflib.com/components/input
  */
 "use client";

@@ -26,6 +26,8 @@ export interface LiquidGlassOptions {
    * bend, so its mask cuts the shape). `solid`: neither; the block fills it.
    */
   material: "solid" | "frosted" | "glass";
+  /** How far panes' pictures blur where they meet, in px, so they run together; none if unset. */
+  blend?: number;
 }
 
 /** The elements the hook paints, owned by the block that draws them. */

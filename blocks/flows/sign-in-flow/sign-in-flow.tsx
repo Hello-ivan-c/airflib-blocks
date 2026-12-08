@@ -31,6 +31,7 @@ import { useLaggedValue } from "../../lib/use-lagged-value";
 import { useProviderSignIn } from "../../lib/use-provider-sign-in";
 import { useScreenSwap } from "../../lib/use-screen-swap";
 import { SignInFlowBody } from "./parts/body";
+import { SignInFlowButton } from "./parts/button";
 import { SignInFlowField } from "./parts/field";
 import { SignInFlowProviders } from "./parts/providers";
 import { SignInFlowSubmit } from "./parts/submit";
@@ -47,6 +48,8 @@ import "./sign-in-flow.css";
 
 const PREFIX = "sign-in-flow";
 const DEFAULT_RADIUS_PX = 24;
+/** Seconds before a code may be sent again, as Code input counts by default. */
+const RESEND_IN_S = 30;
 /** Apple first: Apple asks that its button be at least as prominent as any other. */
 const DEFAULT_PROVIDERS: readonly SignInFlowProvider[] = ["apple", "google"];
 /** The fewest characters of a new password: the field's own meter rates against the same. */
@@ -72,8 +75,14 @@ const CODE_SCREENS: readonly SignInFlowScreen[] = ["code", "two-factor", "reset-
 const FOLD_MS = 220;
 /** The code's boxes take the focus as their screen appears: the person has just come to it. */
 const TAKES_FOCUS = { autoFocus: true } as const;
-/** The code's boxes are white as shipped, and so may the page be: they take the flow's own fill. */
-const CODE_BOXES: CSSVariables = { "--code-input-box": "var(--sign-in-flow-box)" };
+/**
+ * The code's boxes are white as shipped, and so may the page be: they take the flow's own fill,
+ * and stand as tall as its field.
+ */
+const CODE_BOXES: CSSVariables = {
+  "--code-input-box": "var(--sign-in-flow-box)",
+  "--code-input-box-height": "var(--sign-in-flow-field-height)",
+};
 
 // ── Component ─────────────────────────────
 
@@ -98,6 +107,7 @@ export function SignInFlow({
   onScreenChange,
   tone = "light",
   radius = DEFAULT_RADIUS_PX,
+  resendIn = RESEND_IN_S,
   sound = true,
   labels,
   slots = {},
@@ -105,7 +115,11 @@ export function SignInFlow({
   style,
   ...rest
 }: SignInFlowProps) {
-  const { field: Field = SignInFlowField, code: Code = CodeField } = slots;
+  const {
+    field: Field = SignInFlowField,
+    code: Code = CodeField,
+    button: Button = SignInFlowButton,
+  } = slots;
   const text = { ...AUTH_LABELS, ...labels };
   const [chosenKind, setChosenKind] = useState<"email" | "phone">("email");
   /** What the person typed as an email and as a phone number, kept while the other is on show. */
@@ -154,7 +168,7 @@ export function SignInFlow({
    */
   const held = road.busy || went;
   /** Signing up with the terms line on: it stands under the first screen's button. */
-  const agrees = terms && mode === "sign-up";
+  const agrees = terms;
   const passwordReady = road.password.length >= (newPassword ? NEW_PASSWORD_MIN : 1);
 
   // What sounds, and when: lib/use-auth-sounds.
@@ -207,6 +221,7 @@ export function SignInFlow({
   );
   const button = (words: string, ready = true, unfolds?: "in" | "out") => (
     <SignInFlowSubmit
+      Button={Button}
       words={words}
       ready={ready}
       state={went ? "done" : held ? "spin" : "rest"}
@@ -233,27 +248,37 @@ export function SignInFlow({
   /**
    * A field with the line under it: your backend's refusal on the left, the field's own link
    * ("Forgot password?") on the right. The flow says the refusal itself, so the two share a line.
+   * An empty refusal (a label set to "") marks the field and says nothing. `foot`, signing up, is
+   * the terms line, right under the field.
    */
-  const fieldLine = (field: ReactNode, aside: ReactNode = null) => (
-    <div className={`${PREFIX}__field`}>
-      {field}
-      {road.error === false && aside === null ? null : (
-        <div className={`${PREFIX}__under`}>
-          {/* Keyed by its words, so each refusal comes in afresh. */}
-          <p
-            key={String(road.error)}
-            className={`${PREFIX}__error`}
-            // Empty, it only keeps the link at its end of the line: nothing to announce.
-            role={road.error === false ? undefined : "alert"}
-          >
-            {road.error === false ? "" : road.error}
-          </p>
-          {aside}
-        </div>
-      )}
-    </div>
-  );
-  const identifierField = (focused: boolean, aside?: ReactNode) =>
+  const fieldLine = (
+    field: ReactNode,
+    aside: ReactNode = null,
+    foot: ReactNode = null,
+  ) => {
+    const words = road.error === false ? "" : road.error;
+    return (
+      <div className={`${PREFIX}__field`}>
+        {field}
+        {words === "" && aside === null ? null : (
+          <div className={`${PREFIX}__under`}>
+            {/* Keyed by its words, so each refusal comes in afresh. */}
+            <p
+              key={words}
+              className={`${PREFIX}__error`}
+              // Empty, it only keeps the link at its end of the line: nothing to announce.
+              role={words === "" ? undefined : "alert"}
+            >
+              {words}
+            </p>
+            {aside}
+          </div>
+        )}
+        {foot}
+      </div>
+    );
+  };
+  const identifierField = (focused: boolean, aside?: ReactNode, foot?: ReactNode) =>
     fieldLine(
       <Field
         // The other kind is another field: it starts empty, with its own keyboard.
@@ -281,6 +306,7 @@ export function SignInFlow({
         sound={sound}
       />,
       aside,
+      foot,
     );
   const passwordField = (purpose: "sign-in" | "sign-up", aside?: ReactNode) => (
     <>
@@ -325,6 +351,7 @@ export function SignInFlow({
       // The last code says the road has ended in its own boxes; one in the middle, that it was right.
       success={road.passed && road.last ? text.done : road.passed}
       resend
+      resendIn={resendIn}
       onResend={road.resend}
       focused
       radius={radius}
@@ -350,6 +377,7 @@ export function SignInFlow({
       <>
         {providers.length > 0 ? (
           <SignInFlowProviders
+            Button={Button}
             providers={providers}
             signIn={provider}
             resting={locked || road.busy}
@@ -372,6 +400,13 @@ export function SignInFlow({
                 setKindSwapped(true);
               })
             : null,
+          agrees ? (
+            <SignInFlowTerms
+              text={text}
+              termsHref={termsHref}
+              privacyHref={privacyHref}
+            />
+          ) : null,
         )}
         {agrees ? (
           <div className={`${PREFIX}__button-room`}>
@@ -380,9 +415,6 @@ export function SignInFlow({
         ) : nextButton === null ? null : (
           button(text.next, !locked, nextButton)
         )}
-        {agrees ? (
-          <SignInFlowTerms text={text} termsHref={termsHref} privacyHref={privacyHref} />
-        ) : null}
       </>
     ),
     password: () => (

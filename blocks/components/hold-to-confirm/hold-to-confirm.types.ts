@@ -27,7 +27,7 @@ export interface HoldToConfirmProps extends Omit<
   filled?: boolean;
   /** Paint for a light or a dark page; every colour is a token too. @default "light" */
   tone?: "light" | "dark";
-  /** Corner radius in pixels, 22 being a pill. Inside a flow, the flow's radius applies until this is set. @default 22 */
+  /** Corner radius in pixels, 22 being a pill. Left out, the shared `--airflib-radius` applies wherever your page or a flow sets it, and 22 where nothing does. @default 22 */
   radius?: number;
   /** Your own sound (`lib/use-sound`, silent as shipped) as it charges, when it is let go and when it clicks into place. @default true */
   sound?: boolean;

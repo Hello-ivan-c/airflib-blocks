@@ -28,6 +28,17 @@ describe("useSound", () => {
     expect(player.play).toHaveBeenCalledWith("scrub", { fill: 0.9, gain: 0.5 });
   });
 
+  it("places a sound left or right, so a run of them can travel", () => {
+    const player = { play: vi.fn(), warm: vi.fn() };
+    const { result } = renderHook(() => useSound("tap", { pan: -0.5 }), {
+      wrapper: withPlayer(player),
+    });
+    result.current();
+    expect(player.play).toHaveBeenCalledWith("tap", { pan: -0.5 });
+    result.current({ pan: 1 });
+    expect(player.play).toHaveBeenLastCalledWith("tap", { pan: 1 });
+  });
+
   it("stays silent where sound is switched off", () => {
     const { result } = renderHook(() => useSound("tap"), { wrapper: withPlayer(null) });
     expect(() => {

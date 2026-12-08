@@ -22,7 +22,8 @@ export interface LiquidMaterialProps extends Omit<ComponentPropsWithRef<"div">, 
   style?: BlockStyle;
   /**
    * Corner radius in px; past half the height it is a pill. A `border-radius` from your CSS shapes
-   * the glass too. @default 24
+   * the glass too. Left out, the shared `--airflib-radius` applies wherever your page or a flow
+   * sets it, and 24 where nothing does. @default 24
    */
   radius?: number;
   /**
@@ -32,12 +33,15 @@ export interface LiquidMaterialProps extends Omit<ComponentPropsWithRef<"div">, 
    */
   group?: boolean;
   /**
-   * In a group: how close two panes come, in px, before they start to flow together. A neck forms
-   * between them and thickens as they near, as two drops of water meet; 0 joins them only when they
-   * touch. @default 20
+   * In a group, 0–100: how close two panes come before they start to flow together, from touching
+   * (0) to 48px apart (100). A neck forms between them and thickens as they near, as two drops of
+   * water meet. @default 20
    */
   gravity?: number;
-  /** Glass: how far the edge bends what lies behind it, at its strongest, in px. @default 40 */
+  /**
+   * Glass: distortion, 0–100, how far the edge bends what lies behind it, from not at all (0) to
+   * 120px at its strongest (100). @default 50
+   */
   refraction?: number;
   /**
    * Glass: depth, 0–100, how thick the glass looks and how far in from the edge it bends. 0 is a thin rim
@@ -52,12 +56,15 @@ export interface LiquidMaterialProps extends Omit<ComponentPropsWithRef<"div">, 
   highlight?: number;
   /** Glass: 0–100, how far red, green and blue split where the edge bends, a thin rainbow. @default 30 */
   dispersion?: number;
-  /** Glass: colour lift of what is behind, 1 = none. @default 1.5 */
+  /**
+   * Glass: colour, 0–100, how much the colours behind are lifted, from untouched (0) to two and a
+   * half times as saturated (100). @default 33
+   */
   saturation?: number;
   /**
-   * 0–1: how much the glass gives. The pane is always exactly where you put it; its glass stretches
+   * 0–100: how much the glass gives. The pane is always exactly where you put it; its glass stretches
    * along the way it moves, the faster the more, squashes and jiggles back into shape when it stops,
-   * as a drop of water does, and swells evenly under a press. 0 is rigid. @default 0.6
+   * as a drop of water does, and swells evenly under a press. 0 is rigid. @default 60
    */
   elasticity?: number;
   /**

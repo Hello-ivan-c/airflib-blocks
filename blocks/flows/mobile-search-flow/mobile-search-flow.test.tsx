@@ -401,8 +401,13 @@ describe("MobileSearchFlow", () => {
       "found",
     );
     expect(onPlaceChange).toHaveBeenCalledWith("from", "Lisbon");
+    // The pin is still setting down: the search waits for it, longer than for a reel.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(screen.getByTestId("screen")).toHaveAttribute("data-field", "from");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
     });
 
     expect(screen.getByTestId("screen")).toHaveAttribute("data-field", "to");

@@ -2,6 +2,7 @@ import { expectNoA11yViolations } from "@airflib/test-utils";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SoundContext } from "../../lib/use-sound";
 import { LocateButton } from "./locate-button";
 
 describe("LocateButton", () => {
@@ -58,8 +59,13 @@ describe("LocateButton", () => {
     // Busy, it ignores presses.
     fireEvent.click(button);
     expect(onLocated).toHaveBeenCalledTimes(1);
+    // The pin is left to be seen whole: found holds for 1.7 s, then the arrow comes back.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
+      await vi.advanceTimersByTimeAsync(1699);
+    });
+    expect(button).toHaveAttribute("data-phase", "found");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
     });
     expect(button).toHaveAttribute("data-phase", "idle");
   });
@@ -148,6 +154,91 @@ describe("LocateButton", () => {
 
     expect(screen.getByTestId("root")).toHaveAttribute("data-phase", "found");
     expect(screen.getByTestId("root")).toHaveTextContent("Found you");
+  });
+
+  it("pushes the tile under the glyph as the arrow swings down, and lets it come to rest", () => {
+    const { container, rerender } = render(<LocateButton phase="idle" sound={false} />);
+    const tile = container.querySelector<HTMLElement>(".locate-button__mark");
+    if (!tile) throw new Error("no tile");
+    const turn = () => Number(tile.style.getPropertyValue("--locate-button-tile-turn"));
+    const squash = () =>
+      Number(tile.style.getPropertyValue("--locate-button-tile-squash"));
+
+    rerender(<LocateButton phase="found" sound={false} />);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    // The arrow swings clockwise, down to the pin: the tile turns the other way.
+    expect(turn()).toBeLessThan(0);
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(turn()).toBe(0);
+    expect(squash()).toBe(0);
+  });
+
+  describe("the found sound", () => {
+    const withPlayer = (phase: "idle" | "found" | "failed" | "denied", sound = true) => {
+      const player = { play: vi.fn(), warm: vi.fn() };
+      const ui = (next: typeof phase) => (
+        <SoundContext.Provider value={player}>
+          <LocateButton phase={next} sound={sound} />
+        </SoundContext.Provider>
+      );
+      const { rerender } = render(ui("idle"));
+      rerender(ui(phase));
+      return player;
+    };
+
+    it("is called by the motion, as the arrow comes to point down, and once", () => {
+      const player = withPlayer("found");
+      // The answer is in, the arrow has only started down: not yet.
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(player.play).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(player.play.mock.calls).toEqual([["found", {}]]);
+
+      // The pin sets down and the tile wobbles out: nothing more is said.
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(player.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("is called at once with reduced motion, as the pin appears", () => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("reduced-motion"),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      const player = withPlayer("found");
+      expect(player.play.mock.calls).toEqual([["found", {}]]);
+      vi.unstubAllGlobals();
+    });
+
+    it("is never called for a lookup that failed or was refused", () => {
+      for (const phase of ["failed", "denied"] as const) {
+        const player = withPlayer(phase);
+        act(() => {
+          vi.advanceTimersByTime(4000);
+        });
+        expect(player.play).not.toHaveBeenCalled();
+      }
+    });
+
+    it("stays silent with sound off", () => {
+      const player = withPlayer("found", false);
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(player.play).not.toHaveBeenCalled();
+    });
   });
 
   it("speaks the words it is given, and keeps the rest", () => {

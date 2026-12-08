@@ -19,6 +19,7 @@ import { useLaggedValue } from "../../lib/use-lagged-value";
 import { useReducedMotion } from "../../lib/use-reduced-motion";
 import { useControllable } from "../../lib/use-controllable";
 import { useCodeSounds } from "../../lib/use-code-sounds";
+import { playPressSound } from "../../lib/use-sound";
 import type { CodeInputLabels, CodeInputProps } from "./code-input.types";
 import { CodeInputCells } from "./parts/cells";
 import { CodeInputConfirmed } from "./parts/confirmed";
@@ -212,6 +213,9 @@ export function CodeInput({
             ? { inputMode: "numeric", pattern: "[0-9]*" }
             : { inputMode: "text", autoCapitalize: "characters", autoCorrect: "off" })}
           autoComplete="one-time-code"
+          // The boxes are one field, so LastPass would draw its icon over the last box. It alone
+          // is turned away: 1Password and Bitwarden fill one-time codes, and keep their place.
+          data-lpignore="true"
           spellCheck={false}
           name={name}
           disabled={disabled}
@@ -220,6 +224,8 @@ export function CodeInput({
           aria-describedby={messageId}
           onPointerDown={(event) => {
             if (!suggests) {
+              // The tap that takes the field: one click in, none for the taps after it.
+              if (!focused && !busy && !disabled) playPressSound(sounds.tap, event);
               focus.landNext();
               return;
             }

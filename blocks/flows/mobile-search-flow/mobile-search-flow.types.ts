@@ -112,7 +112,7 @@ export interface MobileSearchFlowSlots {
 export interface MobileSearchFlowProps extends ComponentPropsWithRef<"div"> {
   /** Inline style; its CSS tokens go in as they are, with no cast. @default undefined */
   style?: BlockStyle;
-  /** The fields: one line, or two. Picked places fill in their values; with one line only the first is used, and its label names the search screen's field. @default "Search" for one line; "Where from" and "Where to" for two, all empty */
+  /** The fields: one line, or two. Picked places fill in their values; with one line only the first is used, and its label names the search screen's field. @default "Search" (id "from") for one line; "Where from" (id "from") and "Where to" (id "to") for two, all empty: the keys of `places` */
   fields?: MobileSearchFields;
   /** `one`: one line outside (never folded, no waist), one field inside. `two`: two lines, both fields inside at once. `steps`: two lines outside, inside one field at a time, a pick moving on to the next. @default "steps" */
   fieldCount?: SearchScreenFieldCount;

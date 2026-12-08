@@ -13,6 +13,7 @@
 import { paintsOver } from "./liquid-over";
 import { drawMedia, isMirrorSource } from "./liquid-source";
 import { styleDefaults } from "./liquid-style-defaults";
+import { screenScale } from "./screen-scale";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
@@ -107,7 +108,10 @@ function pictureOf(
   ratio: number,
 ): { svg: SVGSVGElement; sheet: HTMLStyleElement } {
   const box = root.getBoundingClientRect();
-  const copy = copyOf(root, { glass, zone, box }, undefined);
+  // Inside a scaled ancestor (a demo zoomed to fit), screen px are not the copy's own: its boxes
+  // keep their own sizes, and the picture is scaled to the screen as a whole.
+  const zoom = zoomOf(root, box);
+  const copy = copyOf(root, { glass, zone, box, zoom }, undefined);
   styleDefaults.close();
   if (!(copy instanceof HTMLElement)) throw new Error("nothing to copy");
   copy.style.setProperty("margin", "0");
@@ -116,12 +120,12 @@ function pictureOf(
   copy.style.setProperty("position", "absolute");
   copy.style.setProperty("left", "0");
   copy.style.setProperty("top", "0");
-  copy.style.setProperty("width", `${String(box.width)}px`);
-  copy.style.setProperty("height", `${String(box.height)}px`);
+  copy.style.setProperty("width", `${String(box.width / zoom)}px`);
+  copy.style.setProperty("height", `${String(box.height / zoom)}px`);
   copy.style.setProperty("transform-origin", "0 0");
   copy.style.setProperty(
     "transform",
-    `scale(${String(ratio)}) translate(${String(box.left - zone.left)}px, ${String(box.top - zone.top)}px)`,
+    `scale(${String(ratio * zoom)}) translate(${String((box.left - zone.left) / zoom)}px, ${String((box.top - zone.top) / zoom)}px)`,
   );
   copy.setAttribute("xmlns", XHTML_NS);
   const sheet = document.createElement("style");
@@ -135,6 +139,15 @@ function pictureOf(
   frame.append(copy);
   svg.append(frame);
   return { svg, sheet };
+}
+
+/**
+ * Screen px per px of `root`'s own (lib/screen-scale). That reads a whole number of own px, so a
+ * box 333.4 px wide would pass for one scaled by a hair, and its copy be laid out a hair narrower
+ * than the page: less than a pixel of difference is that rounding, not a zoom.
+ */
+function zoomOf(root: HTMLElement, box: DOMRect): number {
+  return Math.abs(box.width - root.offsetWidth) < 1 ? 1 : screenScale(root);
 }
 
 /** One layer of the picture as an image, decoded and ready to draw. */
@@ -155,6 +168,29 @@ interface CopyPlan {
   zone: DOMRect;
   /** The backdrop's box: fixed elements are placed against it, where they show. */
   box: DOMRect;
+  /** Screen px per px of the backdrop's own (lib/screen-scale). */
+  zoom: number;
+}
+
+/**
+ * A copy of `text`, kept on one line where the page shows it on one. A box sized by its text is
+ * copied at its computed width, which the browser gives a hair narrower than the words themselves
+ * (181.84 px for 181.88 px): laid out again, the copy would break the line the page keeps whole,
+ * and the picture's text sit a line taller than the page's.
+ */
+function copyText(text: Text, parent: CSSStyleDeclaration | undefined): Node {
+  const copy = text.cloneNode();
+  // Only where lines break as usual; `nowrap` would also gather spaces that `pre` keeps.
+  const wraps =
+    parent?.whiteSpace === "normal" && text.parentElement instanceof HTMLElement;
+  if (!wraps || text.data.trim() === "") return copy;
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  if (range.getClientRects().length !== 1) return copy;
+  const line = document.createElement("span");
+  line.style.setProperty("white-space", "nowrap");
+  line.append(copy);
+  return line;
 }
 
 /**
@@ -170,7 +206,7 @@ function copyOf(
 ): Node | undefined {
   const top = parent === undefined;
   if (node === plan.glass) return undefined;
-  if (node instanceof Text) return node.cloneNode();
+  if (node instanceof Text) return copyText(node, parent);
   if (!(node instanceof HTMLElement || node instanceof SVGElement)) return undefined;
   if (node instanceof HTMLScriptElement || node instanceof HTMLStyleElement) {
     return undefined;
@@ -204,18 +240,21 @@ function copyOf(
   // A fixed element is placed against the screen; in the copy, against the backdrop, where it shows.
   if (!top && computed.position === "fixed") {
     copy.style.setProperty("position", "absolute");
-    copy.style.setProperty("left", `${String(rect.left - plan.box.left)}px`);
-    copy.style.setProperty("top", `${String(rect.top - plan.box.top)}px`);
+    copy.style.setProperty(
+      "left",
+      `${String((rect.left - plan.box.left) / plan.zoom)}px`,
+    );
+    copy.style.setProperty("top", `${String((rect.top - plan.box.top) / plan.zoom)}px`);
     copy.style.setProperty("right", "auto");
     copy.style.setProperty("bottom", "auto");
-    copy.style.setProperty("width", `${String(rect.width)}px`);
-    copy.style.setProperty("height", `${String(rect.height)}px`);
+    copy.style.setProperty("width", `${String(rect.width / plan.zoom)}px`);
+    copy.style.setProperty("height", `${String(rect.height / plan.zoom)}px`);
     copy.style.setProperty("transform", "none");
   }
   if (media || outside) {
     if (media) copy.style.setProperty("visibility", "hidden");
-    copy.style.setProperty("width", `${String(rect.width)}px`);
-    copy.style.setProperty("height", `${String(rect.height)}px`);
+    copy.style.setProperty("width", `${String(rect.width / plan.zoom)}px`);
+    copy.style.setProperty("height", `${String(rect.height / plan.zoom)}px`);
     if (computed.display === "inline") copy.style.setProperty("display", "inline-block");
     return copy;
   }

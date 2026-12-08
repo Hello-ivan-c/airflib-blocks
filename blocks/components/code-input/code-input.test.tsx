@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SoundContext } from "../../lib/use-sound";
 import { CodeInput } from "./code-input";
 
 /** The one real field behind the boxes, found by its label. */
@@ -556,5 +557,38 @@ describe("CodeInput", () => {
 
     expect(container.firstElementChild).toHaveAttribute("data-checking");
     expect(field()).toHaveAttribute("readonly");
+  });
+});
+
+describe("CodeInput tap sound", () => {
+  it("clicks on the tap that takes the field, as Input does, and not on the taps after it", () => {
+    const player = { play: vi.fn(), warm: vi.fn() };
+    const { container } = render(
+      <SoundContext.Provider value={player}>
+        <CodeInput />
+      </SoundContext.Provider>,
+    );
+    const field = container.querySelector("input");
+    if (!field) throw new Error("no field");
+    fireEvent.pointerDown(field, { button: 0 });
+    expect(player.play).toHaveBeenLastCalledWith("switch", { on: true });
+    act(() => {
+      field.focus();
+    });
+    player.play.mockClear();
+    fireEvent.pointerDown(field, { button: 0 });
+    expect(player.play).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet with sound off", () => {
+    const player = { play: vi.fn(), warm: vi.fn() };
+    const { container } = render(
+      <SoundContext.Provider value={player}>
+        <CodeInput sound={false} />
+      </SoundContext.Provider>,
+    );
+    const field = container.querySelector("input");
+    if (field) fireEvent.pointerDown(field, { button: 0 });
+    expect(player.play).not.toHaveBeenCalled();
   });
 });

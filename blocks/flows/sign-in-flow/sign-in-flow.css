@@ -10,26 +10,56 @@
   /* Space between the parts of a screen. */
   --sign-in-flow-gap: 16px;
 
-  /* Titles, the main button's fill, links and focus rings; follows the tone. */
-  --sign-in-flow-text: #111113;
+  /* Titles, the flow's own main button, links and focus rings; follows the shared --airflib-text. */
+  --sign-in-flow-text: var(--airflib-text, #111113);
 
-  /* The quieter words: the line under a title, "or", the terms; follows the tone. */
-  --sign-in-flow-muted: #6e6e73;
+  /* The quieter words: the line under a title, "or", the terms; follows the shared --airflib-text-muted. */
+  --sign-in-flow-muted: var(--airflib-text-muted, #6e6e73);
 
-  /* The words on the main button; follows the tone. */
+  /* The words on the flow's own main button; follows the tone. */
   --sign-in-flow-on-text: #fff;
 
   /* The words under a field when it was refused; follows the tone. */
   --sign-in-flow-error: #bd3e47;
 
-  /* A hairline: either side of "or", under the links of the terms; follows the tone. */
-  --sign-in-flow-line: rgb(0 0 0 / 12%);
+  /* A hairline: either side of "or", under the links of the terms; follows the shared --airflib-line. */
+  --sign-in-flow-line: var(--airflib-line, rgb(0 0 0 / 12%));
 
-  /* Fill of the provider buttons and the code's boxes: a tint of the ink, so it shows on any page. */
+  /* Fill of the flow's own provider buttons and the code's boxes.
+     A tint of the ink, so it shows on any page. */
   --sign-in-flow-box: color-mix(in srgb, var(--sign-in-flow-text) 7%, transparent);
 
-  /* Height of the main button, in px. */
+  /* Size of the flow's words. */
+  --sign-in-flow-type: 15px;
+
+  /* Size of the small words: "or", the terms, the lines under a field. */
+  --sign-in-flow-small: 13px;
+
+  /* Size of a screen's title, the email or number a code went to. */
+  --sign-in-flow-title-type: 17px;
+
+  /* Weight of a screen's title. */
+  --sign-in-flow-title-weight: 600;
+
+  /* Height of the flow's own field, in px; the code's boxes take it too. */
+  --sign-in-flow-field-height: 56px;
+
+  /* Size of the words typed in the field.
+     Under 16px, iOS zooms the page into the field. */
+  --sign-in-flow-field-type: 18px;
+
+  /* Ink of the field's words and outline; the flow's text by default. */
+  --sign-in-flow-field-ink: var(--sign-in-flow-text);
+
+  /* Width of the field's outline at rest, in px. */
+  --sign-in-flow-field-edge: 2px;
+
+  /* Height of the main button, in px; set it to your own button's height.
+     The flow's own button takes it, and the room kept for yours while it is folded away. */
   --sign-in-flow-button-height: 56px;
+
+  /* Room above the main button on top of the gap, setting it apart from the field; none by default. */
+  --sign-in-flow-button-air: 0px;
 
   /* ── Internals: the block's own workings, not for setting ── */
 
@@ -82,16 +112,16 @@
   max-inline-size: var(--sign-in-flow-width);
   color: var(--sign-in-flow-text);
   font-family: var(--airflib-font, inherit);
-  font-size: 15px;
+  font-size: var(--sign-in-flow-type);
   line-height: 1.4;
 }
 
 .sign-in-flow[data-tone="dark"] {
-  --sign-in-flow-text: #f5f5f7;
-  --sign-in-flow-muted: #98989f;
+  --sign-in-flow-text: var(--airflib-text, #f5f5f7);
+  --sign-in-flow-muted: var(--airflib-text-muted, #98989f);
   --sign-in-flow-on-text: #111113;
   --sign-in-flow-error: #f2959a;
-  --sign-in-flow-line: rgb(255 255 255 / 16%);
+  --sign-in-flow-line: var(--airflib-line, rgb(255 255 255 / 16%));
 }
 
 /* ── The window and its screens ──────────── */
@@ -193,6 +223,9 @@
    is already part of the way in. No delays: one start, two curves. */
 .sign-in-flow__lead {
   display: grid;
+
+  /* Set a little apart from what is above it, by its own air; the terms under it keep the gap. */
+  margin-block-start: var(--sign-in-flow-button-air);
 }
 
 .sign-in-flow__screen[data-way] .sign-in-flow__lead,
@@ -282,8 +315,7 @@
 
 /* ── Provider buttons ────────────────────── */
 
-/* All alike: the flow's own quiet fill and ink, so the three read as one row. Google's "G" keeps
-   its four colours; Apple's logo and the key take the ink. */
+/* One cell each, in a row of equal widths; the button in a cell, yours or the flow's, fills it. */
 .sign-in-flow__providers {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -291,12 +323,31 @@
   gap: 10px;
 }
 
-.sign-in-flow__provider {
-  position: relative;
+.sign-in-flow__provider-cell {
+  display: grid;
+  min-inline-size: 0;
+  transition: opacity var(--sign-in-flow-hold) ease;
+}
+
+/* Waiting on another provider: faded. The one that is opening keeps its full paint. */
+.sign-in-flow__provider-cell[data-held] {
+  opacity: var(--sign-in-flow-held);
+}
+
+/* Inside a provider's button, whoever draws it: the mark, then the words. Google's "G" keeps its
+   four colours; Apple's logo and the key take the button's ink. */
+.sign-in-flow__inside[data-provider] {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-inline-size: 0;
+}
+
+/* The flow's own provider button: all alike, in its quiet fill and ink, so the three read as one. */
+.sign-in-flow__provider {
+  position: relative;
+  display: grid;
   min-inline-size: 0;
   block-size: var(--sign-in-flow-button-height);
   padding: 0 16px;
@@ -311,14 +362,10 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition:
-    scale var(--sign-in-flow-release) var(--sign-in-flow-ease),
-    opacity var(--sign-in-flow-hold) ease;
+  transition: scale var(--sign-in-flow-release) var(--sign-in-flow-ease);
 }
 
-/* Waiting on another provider: faded. The one that is opening keeps its full paint. */
-.sign-in-flow__provider[aria-disabled]:not([data-current]) {
-  opacity: var(--sign-in-flow-held);
+.sign-in-flow__provider[aria-disabled] {
   cursor: default;
 }
 
@@ -361,12 +408,12 @@
 }
 
 /* Google's "G" fills its whole box, so it is drawn a little smaller to weigh the same as the others. */
-.sign-in-flow__provider[data-provider="google"] .sign-in-flow__mark {
+.sign-in-flow__inside[data-provider="google"] .sign-in-flow__mark {
   scale: 0.9;
 }
 
 /* Apple's logo sits low in its box (the leaf is above): raised to line up with the words. */
-.sign-in-flow__provider[data-provider="apple"] .sign-in-flow__mark {
+.sign-in-flow__inside[data-provider="apple"] .sign-in-flow__mark {
   translate: 0 -1px;
 }
 
@@ -390,8 +437,8 @@
 
 .sign-in-flow__title {
   outline: none;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--sign-in-flow-title-type);
+  font-weight: var(--sign-in-flow-title-weight);
   line-height: 20px;
   text-wrap: balance;
 }
@@ -450,7 +497,7 @@
 
 .sign-in-flow__text {
   color: var(--sign-in-flow-muted);
-  font-size: 14px;
+  font-size: var(--sign-in-flow-type);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -462,7 +509,7 @@
   align-items: center;
   margin: 0;
   color: var(--sign-in-flow-muted);
-  font-size: 13px;
+  font-size: var(--sign-in-flow-small);
 }
 
 .sign-in-flow__or::before,
@@ -472,12 +519,14 @@
   content: "";
 }
 
+/* Signing up, right under the field, where the line under it starts: what pressing the button
+   agrees to is read before the button. */
 .sign-in-flow__terms {
   margin: 0;
+  padding-inline: var(--sign-in-flow-inset);
   color: var(--sign-in-flow-muted);
-  font-size: 13px;
-  text-align: center;
-  text-wrap: balance;
+  font-size: var(--sign-in-flow-small);
+  text-wrap: pretty;
 }
 
 .sign-in-flow__terms a {
@@ -490,6 +539,23 @@
 
 /* ── Buttons ─────────────────────────────── */
 
+/* The main button is drawn in the flow's own frame, which unfolds it and gives it the width. */
+.sign-in-flow__unfold {
+  display: grid;
+}
+
+/* Inside the main button, whoever draws it: the words, and the spinner in their place. */
+.sign-in-flow__inside[data-state] {
+  display: grid;
+  place-items: center;
+}
+
+.sign-in-flow__inside[data-state]
+  > :is(.sign-in-flow__button-label, .sign-in-flow__spinner) {
+  grid-area: 1 / 1;
+}
+
+/* The flow's own main button, in the ink. */
 .sign-in-flow__button {
   position: relative;
   display: grid;
@@ -518,20 +584,22 @@
    a little high, and settles into its place once the form has made room; it leaves the same way,
    faster, before the form closes over it. Once in, the entrance holds nothing: a press then
    eases the button's scale as on every other screen. */
-.sign-in-flow__button[data-unfolds="in"] {
+.sign-in-flow__unfold[data-unfolds="in"] {
   animation: sign-in-flow-settle var(--sign-in-flow-enter) var(--sign-in-flow-ease) 60ms
     backwards;
 }
 
-.sign-in-flow__button[data-unfolds="out"] {
+.sign-in-flow__unfold[data-unfolds="out"] {
   animation: sign-in-flow-settle var(--sign-in-flow-leave) ease-in reverse both;
 }
 
-/* Signing up, the terms stand under the button's place, kept open while the button is folded
-   away: the button comes and goes without moving them. */
+/* Signing up, the button's place is kept open while the button is folded away: it comes and goes
+   without the sheet changing height. */
 .sign-in-flow__button-room {
   display: grid;
-  min-block-size: var(--sign-in-flow-button-height);
+  min-block-size: calc(
+    var(--sign-in-flow-button-height) + var(--sign-in-flow-button-air)
+  );
 }
 
 .sign-in-flow__button:disabled {
@@ -596,10 +664,6 @@
   animation: none;
 }
 
-.sign-in-flow__button .sign-in-flow__spinner {
-  position: absolute;
-}
-
 /* A provider's mark and its spinner share one place: the button keeps its size and its words while
    it opens, and the mark comes back through a cross-fade. */
 .sign-in-flow__glyph {
@@ -612,14 +676,14 @@
   grid-area: 1 / 1;
 }
 
-.sign-in-flow__provider[data-wait] .sign-in-flow__mark,
-.sign-in-flow__button[aria-busy] .sign-in-flow__button-label {
+.sign-in-flow__inside[data-wait] .sign-in-flow__mark,
+.sign-in-flow__inside:not([data-state="rest"]) .sign-in-flow__button-label {
   opacity: 0;
   filter: blur(var(--sign-in-flow-soft));
   scale: 0.7;
 }
 
-.sign-in-flow__provider .sign-in-flow__spinner {
+.sign-in-flow__inside[data-provider] .sign-in-flow__spinner {
   inline-size: 20px;
   block-size: 20px;
 }
@@ -665,7 +729,7 @@
   gap: 12px;
   align-items: flex-start;
   padding-inline: var(--sign-in-flow-inset);
-  font-size: 13px;
+  font-size: var(--sign-in-flow-small);
   line-height: 16px;
 }
 
@@ -713,7 +777,7 @@
 
 /* Under the provider buttons: why the one just pressed did not open. */
 .sign-in-flow__error[data-place="providers"] {
-  font-size: 13px;
+  font-size: var(--sign-in-flow-small);
   line-height: 18px;
   text-align: center;
   text-wrap: balance;
@@ -833,6 +897,7 @@
   .sign-in-flow__back,
   .sign-in-flow__back::before,
   .sign-in-flow__provider,
+  .sign-in-flow__provider-cell,
   .sign-in-flow__button,
   .sign-in-flow__button-label {
     transition: none;
@@ -846,7 +911,7 @@
   .sign-in-flow__body[data-way] .sign-in-flow__lead,
   .sign-in-flow__lead[data-went],
   .sign-in-flow__one-line[data-long] > span,
-  .sign-in-flow__button[data-unfolds],
+  .sign-in-flow__unfold[data-unfolds],
   .sign-in-flow__error,
   .sign-in-flow__note-line[data-roll] {
     animation: none;

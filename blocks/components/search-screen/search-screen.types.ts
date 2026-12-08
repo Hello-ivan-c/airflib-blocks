@@ -77,7 +77,7 @@ export interface SearchScreenProps extends Omit<
   onLocate?: () => void;
   /** Shown in the second field instead of its input, while something plays there. @default undefined */
   inspire?: ReactNode;
-  /** Corner radius of the fields card, in pixels; the panel rounds a little wider. Inside a flow, the flow's radius applies until this is set. @default 20 */
+  /** Corner radius of the fields card, in pixels; the panel rounds a little wider. Left out, the shared `--airflib-radius` applies wherever your page or a flow sets it, and 20 where nothing does. @default 20 */
   radius?: number;
   /** Your own row at the top of the first field's list before typing, such as a "use my location" button (airflib's Locate button is a block of its own: npx airflib add locate-button). @default undefined */
   start?: ReactNode;

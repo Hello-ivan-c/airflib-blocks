@@ -1,0 +1,753 @@
+/*
+ * Stories slider.
+ *
+ * Folded, every card rests in one pose: the row's first card, or the element it opens out of
+ * (`--stories-slider-from-*`, written by the component). Open, each card sits at (its index − the
+ * row position) card steps from the centre; the position is one custom property the drag
+ * writes, so cards, veil and photo parallax follow it without React. The glide between folded
+ * and open runs only while `data-morphing` is set: during a drag the cards follow 1:1.
+ *
+ * In reading order: the row's own measures and timings; its track; a card's place, folded, open
+ * and on the way between; the card itself (its edge, wash, photo and sheen); the text and its
+ * ground; the button; the cross that folds the row. A card's photo stories (the segments, the tap
+ * edges and the photo opening from an edge) have a sheet of their own: stories-slider-stories.css.
+ */
+
+/* stylelint-disable length-zero-no-unit -- @property <length> requires a unit */
+
+/* A length, so the fold reads it in px (lib/open-from). The row always sets it. */
+@property --stories-slider-card-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* A length, so the ground's reach glides between the open card's and the folded one's. */
+@property --stories-slider-ground-room {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+/* stylelint-enable length-zero-no-unit */
+
+/* A time, so the row's hook reads it in ms and waits for the glide exactly as long as it takes
+   (lib/css-time). The row always sets it. */
+@property --stories-slider-duration {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 0s;
+}
+
+/* A colour, so the ground under a card's text glides to the next photo's as the photo turns. */
+@property --stories-slider-ground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+.stories-slider {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of every card, in px; the radius prop sets it too, and it follows the shared --airflib-radius. */
+  --stories-slider-radius: var(--airflib-radius, 20px);
+
+  /* Wash of a card with no accent and no photo. */
+  --stories-slider-accent: #6e7782;
+
+  /* Colour of a card's title; unset, it follows each card's accent. */
+  --stories-slider-text: initial;
+
+  /* Colour of a card's line; unset, it follows each card's accent. */
+  --stories-slider-muted: initial;
+
+  /* Colour of the line around a card; unset, it follows each card's accent.
+     The line keeps cards of alike pictures apart. */
+  --stories-slider-edge: initial;
+
+  /* Thickness of the line around a card; 0 for none. */
+  --stories-slider-edge-width: 2px;
+
+  /* Shadow under the cards. */
+  --stories-slider-shadow: rgb(0 0 0 / 10%);
+
+  /* The stage colour the cards beside the middle one fade toward. */
+  --stories-slider-ambient: var(--airflib-surface, #ececec);
+
+  /* Width of a card. lib/open-from reads it too: folded, every card shrinks by it. */
+  --stories-slider-card-width: 280px;
+
+  /* Height of the row. */
+  --stories-slider-height: 580px;
+
+  /* Clear room above and below the cards, inside the row's height.
+     The cards' shadows and focus ring are drawn in it, and it keeps what is around the row off
+     the cards; a card is the row's height less this room twice. */
+  --stories-slider-room: 56px;
+
+  /* Space between the cards, in px; the gap prop sets it too. */
+  --stories-slider-gap: 16px;
+
+  /* How far a photo trails its card. */
+  --stories-slider-parallax: 60px;
+
+  /* Curve the row folds back into where it opened from on.
+     It gathers speed before it travels and lands softly; unfolding keeps the shared soft curve. */
+  --stories-slider-fold-ease: cubic-bezier(0.45, 0, 0.15, 1);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* A card with no accent of its own takes --stories-slider-accent; one with an accent, or a photo
+     to sample one from, sets the property on itself (lib/card-face). */
+
+  /* The ink a card's text takes when --stories-slider-text is unset: light over a photo, and on a card with no
+     photo the ink its accent needs (written per card by lib/card-face). */
+  --stories-slider-ink: #f5f5f7;
+
+  /* A card is as tall as the row, less the clear room above and below it. */
+  --stories-slider-card-height: calc(
+    var(--stories-slider-height) - var(--stories-slider-room) * 2
+  );
+
+  /* How much smaller a card beside the middle is drawn. */
+  --stories-slider-shrink: 0.08;
+
+  /* Folded under the first card, the others are drawn this much smaller still: scaled into its
+     pose their corners turn oval, and at its very size they peek out round its own. */
+  --stories-slider-tuck: 0.93;
+
+  /* Where the row stands, in cards (written by the drag), and the glide between folded and open. */
+  --stories-slider-pos: 0;
+
+  /* Three quarters of the theme's medium (360ms unless the page set another): unfolding and
+     folding answer a tap at once and are over before the eye waits for them. lib/use-row-pan
+     reads this very time, so the row is held for as long as the glide takes, whatever it is. */
+  --stories-slider-duration: calc(var(--airflib-duration-medium, 480ms) * 0.75);
+  --stories-slider-ease: var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  /* The cross that folds the row: its glyph's size, and the room it keeps clear of the segments. */
+  --stories-slider-close-size: 10px;
+  --stories-slider-close-room: 0px;
+
+  /* How the cross settles at its hover size and back from a press: a little past, then home.
+     It gives under a press in half that time, on a plain curve. */
+  --stories-slider-close-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --stories-slider-close-spring-time: 260ms;
+  --stories-slider-close-press-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* The line the segments and the cross share: the cross's centre is as far from the card's top
+     as from its side, so it sits square in the corner, and the segments run along that height. */
+  --stories-slider-top-line: calc(
+    var(--stories-slider-inset) + var(--stories-slider-close-size) / 2
+  );
+
+  /* The folded pose: where `from` stands, written by lib/use-unfold-from. */
+  --stories-slider-from-x: 0px;
+  --stories-slider-from-y: 0px;
+  --stories-slider-from-width: var(--stories-slider-card-width);
+  --stories-slider-from-height: var(--stories-slider-card-height);
+  --stories-slider-from-transform: translate(0);
+  --stories-slider-from-scale: 1;
+  --stories-slider-from-scale-y: 1;
+  --stories-slider-from-perspective: none;
+  --stories-slider-from-perspective-origin: 50% 50%;
+
+  /* How far text and button stand from the card's edges: more on rounder cards, so they clear
+     the corners instead of crowding them. */
+  --stories-slider-inset: max(18px, calc(var(--stories-slider-radius) * 0.55));
+
+  /* Room the button takes under the text: its height and the gap above it. */
+  --stories-slider-action-height: 36px;
+  --stories-slider-action-room: 0px;
+
+  /* The photo stories' own measures and timings, used in their section at the end. */
+
+  /* A photo change, and how far the next and last photos wait to the side. lib/card-stories reads
+     the time, to wind the segments for as long as the photo takes to change. */
+  --stories-slider-story-change: 288ms;
+  --stories-slider-story-ease: cubic-bezier(0.33, 1, 0.68, 1);
+  --stories-slider-story-drift: 26px;
+
+  /* The segments: how thick, and how long they take to show on an open card and to go. */
+  --stories-slider-segment-height: 2px;
+  --stories-slider-segments-in: 240ms;
+  --stories-slider-segments-out: 140ms;
+
+  /* Under the pointer, a card's side edge (where a tap turns the photo) opens a shallow notch that
+     shows the photo a tap there turns to: this deep at its middle, this tall. It swells open, slow
+     to start and quick to arrive, and closes on a plain curve. Short, so the card answers the
+     pointer at once. */
+  --stories-slider-peek: 14px;
+  --stories-slider-peek-height: 62%;
+  --stories-slider-peek-in: 200ms;
+  --stories-slider-peek-out: 160ms;
+  --stories-slider-peek-ease: cubic-bezier(0.5, 0, 0.2, 1);
+  --stories-slider-peek-ease-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: var(--stories-slider-height);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+
+  /* An open row runs past both sides. It is seen there, and counts as ink: it never scrolls the page. */
+  contain: layout;
+}
+
+/* Everything that glides while it folds takes the fold's curve (the customer's
+   --stories-slider-fold-ease): it gathers speed before it travels and lands softly. The opening
+   curve, run on a fold, covers most of the way in its first frames and reads as a jerk. */
+.stories-slider[data-folding] {
+  --stories-slider-ease: var(--stories-slider-fold-ease);
+}
+
+/* The cards and their pan. */
+.stories-slider__track {
+  position: absolute;
+  inset: 0;
+
+  /* The perspective `from` is seen through, so a tilted card hands over exactly. */
+  perspective: var(--stories-slider-from-perspective);
+  perspective-origin: var(--stories-slider-from-perspective-origin);
+  outline: none;
+  touch-action: pan-y;
+}
+
+/*
+ * The cards beside the middle are inert (their buttons wait until they are in the middle), and an
+ * inert card lets a press fall through. This strip under the cards catches it for the row, two
+ * cards out on each side, so a press on a neighbour brings it to the middle.
+ */
+.stories-slider[data-open] .stories-slider__track::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc((var(--stories-slider-card-width) + var(--stories-slider-gap)) * -2);
+}
+
+/* With a cross in the corner, the segments end a little before it. */
+.stories-slider[data-closable] {
+  --stories-slider-close-room: calc(var(--stories-slider-close-size) + 14px);
+}
+
+.stories-slider[data-actions] {
+  --stories-slider-action-room: calc(var(--stories-slider-action-height) + 12px);
+}
+
+/* Folded (into the element it opened from, which shows instead): nothing of the row is drawn. */
+.stories-slider:not([data-open], [data-morphing]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.stories-slider__slot {
+  --stories-slider-rel: calc(var(--stories-slider-i) - var(--stories-slider-pos));
+
+  /* The photo trails only between neighbours: past the next card it stays put, so its bleed
+     (one --stories-slider-parallax a side) covers the card however long the row is. */
+  --stories-slider-trail: clamp(-1, var(--stories-slider-rel), 1);
+  --stories-slider-veil: 0;
+
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  inline-size: var(--stories-slider-from-width);
+  block-size: var(--stories-slider-from-height);
+  margin: auto;
+  opacity: 0;
+  transform: translate(var(--stories-slider-from-x), var(--stories-slider-from-y))
+    var(--stories-slider-from-transform);
+
+  /* A filter, not box-shadow: painted from what is inside, so it follows the card. */
+  filter: drop-shadow(0 6px 14px var(--stories-slider-shadow));
+
+  /* Own layers from the start: promoting them mid-glide is what stutters. A card relays out
+     only itself while it grows, never the row around it. */
+  will-change: transform;
+  contain: layout style;
+}
+
+/*
+ * Only the first card changes size, to hand over exactly. The others are always laid out open and
+ * scaled to fit inside its pose, keeping their own shape: hidden under it there, they spare a
+ * layout each of every frame, which is what Safari dropped frames on.
+ */
+.stories-slider__slot:not([data-cover]) {
+  inline-size: var(--stories-slider-card-width);
+  block-size: var(--stories-slider-card-height);
+  transform: translate(var(--stories-slider-from-x), var(--stories-slider-from-y))
+    var(--stories-slider-from-transform)
+    scale(min(var(--stories-slider-from-scale), var(--stories-slider-from-scale-y)))
+    scale(var(--stories-slider-tuck));
+}
+
+/* The first card is the one the row folds into: it stays whole, on top. */
+.stories-slider__slot[data-cover] {
+  z-index: 6;
+  opacity: 1;
+}
+
+/*
+ * Cards are placed by the size they are drawn at, so the gap seen is the gap set, between every
+ * two: a step is a shrunk card and the gap, and the one step that touches the full-size card in
+ * the middle is half the shrink longer (the trail runs from -1 to 1 across exactly that step).
+ */
+.stories-slider[data-open] .stories-slider__slot {
+  --stories-slider-veil: calc(min(abs(var(--stories-slider-rel)), 1) * 0.3);
+
+  inline-size: var(--stories-slider-card-width);
+  block-size: var(--stories-slider-card-height);
+  opacity: 1;
+  transform: translateX(
+      calc(
+        var(--stories-slider-rel) *
+          (
+            var(--stories-slider-card-width) * (1 - var(--stories-slider-shrink)) +
+              var(--stories-slider-gap)
+          ) +
+          var(--stories-slider-trail) * var(--stories-slider-card-width) *
+          var(--stories-slider-shrink) / 2
+      )
+    )
+    scale(calc(1 - min(abs(var(--stories-slider-rel)), 1) * var(--stories-slider-shrink)));
+}
+
+/*
+ * Opening: the cards leave from under the first one and only show once they have almost
+ * arrived, so nothing ghosts across the row.
+ */
+.stories-slider[data-open][data-morphing] .stories-slider__slot {
+  transition:
+    transform var(--stories-slider-duration) var(--stories-slider-ease),
+    inline-size var(--stories-slider-duration) var(--stories-slider-ease),
+    block-size var(--stories-slider-duration) var(--stories-slider-ease),
+    --stories-slider-veil var(--stories-slider-duration) var(--stories-slider-ease),
+    opacity calc(var(--stories-slider-duration) * 0.35) ease-out
+      calc(var(--stories-slider-duration) * 0.25);
+}
+
+/*
+ * Folding mirrors opening: the cards that slid out from under the first one slide back under it,
+ * the farther ones beneath the nearer, so none crosses another. They stay whole and solid all the
+ * way, as cards gathered into a deck do; fading on the way they read as ghosts flying into it.
+ * Each keeps its shadow while it travels: lying on the card beneath, it is what shows the card's
+ * round corner there (without it the corner fills with the next card and reads square). The
+ * shadows go over the last stretch, as the cards slip under the first one: five piled under it
+ * would darken what it folds into, and vanish at once when the row stops being drawn.
+ */
+.stories-slider[data-folding]:not([data-open]) .stories-slider__slot {
+  z-index: calc(5 - round(abs(var(--stories-slider-rel))));
+  opacity: 1;
+  filter: drop-shadow(0 6px 14px rgb(from var(--stories-slider-shadow) r g b / 0%));
+  transform: translate(var(--stories-slider-from-x), var(--stories-slider-from-y))
+    var(--stories-slider-from-transform)
+    scale(min(var(--stories-slider-from-scale), var(--stories-slider-from-scale-y)))
+    scale(var(--stories-slider-tuck));
+  transition:
+    transform var(--stories-slider-duration) var(--stories-slider-ease),
+    filter calc(var(--stories-slider-duration) * 0.45) ease-in
+      calc(var(--stories-slider-duration) * 0.5);
+}
+
+/* The first card folds back into where it opened from, whole, and hands over there. */
+.stories-slider[data-folding]:not([data-open]) .stories-slider__slot[data-cover] {
+  z-index: 6;
+  inline-size: var(--stories-slider-from-width);
+  block-size: var(--stories-slider-from-height);
+  opacity: 1;
+  filter: drop-shadow(0 6px 14px var(--stories-slider-shadow));
+  transform: translate(var(--stories-slider-from-x), var(--stories-slider-from-y))
+    var(--stories-slider-from-transform);
+  transition:
+    transform var(--stories-slider-duration) var(--stories-slider-ease),
+    inline-size var(--stories-slider-duration) var(--stories-slider-ease),
+    block-size var(--stories-slider-duration) var(--stories-slider-ease),
+    --stories-slider-veil var(--stories-slider-duration) var(--stories-slider-ease);
+}
+
+/*
+ * Folding from far along the row, the first card is off to the side. It does not fly back: it
+ * takes the folded pose at once, hidden, and appears there over the card that fades in the middle.
+ */
+.stories-slider[data-folding][data-away]:not([data-open])
+  .stories-slider__slot[data-cover] {
+  transition: none;
+  animation: stories-slider-cover-return calc(var(--stories-slider-duration) * 0.6)
+    var(--stories-slider-ease);
+}
+
+@keyframes stories-slider-cover-return {
+  0% {
+    opacity: 0;
+  }
+}
+
+.stories-slider__track:focus-visible .stories-slider__slot[data-current]::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: 5;
+  border-radius: calc(var(--stories-slider-radius) + 3px);
+  box-shadow:
+    0 0 0 2px var(--airflib-surface, #ececec),
+    0 0 0 4px var(--airflib-text, #1d1d1f);
+  pointer-events: none;
+}
+
+.stories-slider__card {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+  border-radius: var(--stories-slider-radius);
+
+  /* clip-path antialiases cleaner than overflow alone while the card is tilted. */
+  clip-path: inset(0 round var(--stories-slider-radius));
+  isolation: isolate;
+  backface-visibility: hidden;
+  color: var(--stories-slider-text, var(--stories-slider-ink));
+  background: var(--stories-slider-accent);
+}
+
+.stories-slider[data-open] .stories-slider__card {
+  cursor: grab;
+}
+
+/*
+ * The card's edge, in its own accent: the same line a card of Card stack wears, so a card handed
+ * over from one keeps it. A layer of its own over the photo, since an outline lies under the
+ * picture and a border would push everything off its insets; under the veil, so a card beside the
+ * middle fades with its edge.
+ */
+.stories-slider__edge {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: var(--stories-slider-edge-width) solid
+    var(--stories-slider-edge, var(--stories-slider-accent));
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Opaque wash toward the stage; overscan so it covers the radius antialias. */
+.stories-slider__card::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: 3;
+  border-radius: calc(var(--stories-slider-radius) + 2px);
+  background: var(--stories-slider-ambient);
+  opacity: var(--stories-slider-veil);
+  pointer-events: none;
+}
+
+/*
+ * Folding, every veil eases off from where it was, over the whole fold: a card beside the middle
+ * loses its shade as it tucks away, never at once, and the row heading back to its first card
+ * (folding from further along) never shades the card that was in the middle.
+ */
+.stories-slider[data-folding]:not([data-open]) .stories-slider__card::after {
+  opacity: 0;
+  transition: opacity var(--stories-slider-duration) var(--stories-slider-ease);
+}
+
+.stories-slider__photo {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--stories-slider-parallax) * -1);
+  border-radius: calc(var(--stories-slider-radius) - 1px);
+  background-color: var(--stories-slider-accent);
+
+  /* A card with no photo shows this wash. The photo itself is a url on the element's own style
+     (lib/card-face), which replaces it: nothing here may read the photo through a variable. */
+  background-image: radial-gradient(
+    120% 90% at 28% 18%,
+    color-mix(in srgb, var(--stories-slider-accent) 90%, #fff),
+    var(--stories-slider-accent) 52%,
+    color-mix(in srgb, var(--stories-slider-accent) 45%, #111)
+  );
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* The light sheen over the card's picture, whichever photo of its stories shows: the same one a
+   photo card it opens from may wear (Card stack's does), so nothing changes at the hand-over. */
+.stories-slider__card::before {
+  content: "";
+  position: absolute;
+
+  /* As wide as the photo, bleed and all, so the light falls where it does on such a card. */
+  inset-block: 0;
+  inset-inline: calc(var(--stories-slider-parallax) * -1);
+
+  /* Over the tap edges too: the photo a tap opens from an edge would hide it until it settled,
+     and then the light would come back at once. */
+  z-index: 2;
+  background: linear-gradient(165deg, rgb(255 255 255 / 10%), transparent 42%);
+  pointer-events: none;
+}
+
+.stories-slider[data-open] .stories-slider__photo {
+  transform: translateX(
+    calc(var(--stories-slider-trail) * var(--stories-slider-parallax) * -1)
+  );
+}
+
+.stories-slider__body {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  z-index: 2;
+
+  /* Laid out at the open width and scaled to the folded one, so the lines never re-wrap. Folded,
+     it also sinks by the button's room, so the text sits where the folded card's text sits and
+     the button waits below the edge: opening lifts the text and shows the button, by transform. */
+  inline-size: var(--stories-slider-card-width);
+  transform: translateY(
+      calc(var(--stories-slider-action-room) * var(--stories-slider-from-scale))
+    )
+    scale(var(--stories-slider-from-scale));
+  transform-origin: left bottom;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 56px var(--stories-slider-inset)
+    calc(var(--stories-slider-inset) + var(--stories-slider-action-room));
+
+  /* The ground under the text is the colour of the photo it lies on: the story photo shown now
+     (sampled by lib/card-stories, set per card by the row), else the card's own accent. It glides
+     as the photo turns, in the same time and on the same curve (the stories' own, set below). */
+  --stories-slider-ground: var(
+    --stories-slider-story-accent,
+    var(--stories-slider-accent)
+  );
+
+  /* Folded, the card is sunk by the button's room, so the ground reaches its full strength that
+     much higher: there it wears exactly the ground a stack's card does. Open, it runs the whole
+     height, down under the button. */
+  --stories-slider-ground-room: var(--stories-slider-action-room);
+
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--stories-slider-ground) 0%, transparent) 0%,
+    color-mix(in srgb, var(--stories-slider-ground) 38%, transparent)
+      calc((100% - var(--stories-slider-ground-room)) * 0.48),
+    color-mix(in srgb, var(--stories-slider-ground) 72%, transparent)
+      calc(100% - var(--stories-slider-ground-room))
+  );
+  transition: --stories-slider-ground var(--stories-slider-story-change)
+    var(--stories-slider-story-ease);
+}
+
+.stories-slider[data-open] .stories-slider__body {
+  --stories-slider-ground-room: 0px;
+
+  transform: none;
+}
+
+/* Opening or folding, every card's picture and text glide between the open and the folded pose. */
+.stories-slider[data-morphing] .stories-slider__photo {
+  transition: transform var(--stories-slider-duration) var(--stories-slider-ease);
+}
+
+/* The text's ground glides with it: its reach, and its colour back to the first photo's. */
+.stories-slider[data-morphing] .stories-slider__body {
+  transition:
+    transform var(--stories-slider-duration) var(--stories-slider-ease),
+    --stories-slider-ground-room var(--stories-slider-duration) var(--stories-slider-ease),
+    --stories-slider-ground var(--stories-slider-story-change)
+      var(--stories-slider-story-ease);
+}
+
+/* The cards that tuck under the first one keep their picture where it stood in them: only the
+   first card's settles, to hand over exactly. */
+.stories-slider[data-folding]:not([data-open])
+  .stories-slider__slot:not([data-cover])
+  .stories-slider__photo {
+  transform: translateX(
+    calc(var(--stories-slider-trail) * var(--stories-slider-parallax) * -1)
+  );
+}
+
+/* Scaled whole with its card, the text of the others only sinks by the button's room. */
+.stories-slider:not([data-open])
+  .stories-slider__slot:not([data-cover])
+  .stories-slider__body {
+  transform: translateY(var(--stories-slider-action-room));
+}
+
+/* The first card coming back from far along the row appears already at rest: nothing slides inside it. */
+.stories-slider[data-folding][data-away]:not([data-open])
+  .stories-slider__slot[data-cover]
+  .stories-slider__photo,
+.stories-slider[data-folding][data-away]:not([data-open])
+  .stories-slider__slot[data-cover]
+  .stories-slider__body {
+  transition: none;
+}
+
+.stories-slider__action {
+  position: absolute;
+  inset-inline: var(--stories-slider-inset) auto;
+  inset-block-end: var(--stories-slider-inset);
+  min-block-size: var(--stories-slider-action-height);
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 94%);
+  color: #1d1d1f;
+
+  /* The size of the line above it, a little heavier: a label, not a second title. */
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  translate: 0 6px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The keyboard's ring is drawn inside the pill, in the pill's own ink, as the cross's is inside
+   its circle. */
+.stories-slider__action:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px currentcolor;
+}
+
+/*
+ * The button shows once the card has opened, and leaves first when it folds: folding, it only
+ * fades where it is and never drops back to its waiting place.
+ */
+.stories-slider[data-folding] .stories-slider__action {
+  translate: none;
+  transition: opacity calc(var(--stories-slider-duration) * 0.2) ease-out;
+}
+
+.stories-slider[data-open] .stories-slider__action {
+  opacity: 1;
+  translate: none;
+}
+
+.stories-slider[data-open][data-morphing] .stories-slider__action {
+  transition:
+    opacity calc(var(--stories-slider-duration) * 0.4) ease-out
+      calc(var(--stories-slider-duration) * 0.55),
+    translate calc(var(--stories-slider-duration) * 0.4) var(--stories-slider-ease)
+      calc(var(--stories-slider-duration) * 0.55);
+}
+
+.stories-slider[data-open] .stories-slider__action:active {
+  scale: 0.96;
+  transition: scale 70ms ease-out;
+}
+
+/* Read out as the row moves; never seen. */
+.stories-slider__status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.stories-slider__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.stories-slider__description {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.35;
+
+  /* The line under the title in the title's own ink: a greyed line reads as dirt on a photo. */
+  color: var(--stories-slider-muted, var(--stories-slider-ink));
+}
+
+/*
+ * The cross in a card's top right corner. Its centre is on the segments' line and as far from the
+ * card's side as from its top, and its glyph ends where the card's text does on the right; the
+ * press target around it is 44 px. It is there with or without stories and text. It shows once the
+ * card has opened and leaves first when it folds, as the button does: the card it hands over to
+ * has none.
+ */
+.stories-slider__close {
+  position: absolute;
+  inset-block-start: calc(var(--stories-slider-top-line) - 22px);
+  inset-inline-end: calc(var(--stories-slider-top-line) - 22px);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stories-slider__close svg {
+  inline-size: var(--stories-slider-close-size);
+  block-size: var(--stories-slider-close-size);
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  transition: scale var(--stories-slider-close-spring-time)
+    var(--stories-slider-close-spring);
+}
+
+.stories-slider__close:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: -8px;
+}
+
+.stories-slider[data-folding] .stories-slider__close {
+  transition: opacity calc(var(--stories-slider-duration) * 0.2) ease-out;
+}
+
+.stories-slider[data-open] .stories-slider__close {
+  opacity: 1;
+}
+
+.stories-slider[data-open][data-morphing] .stories-slider__close {
+  transition: opacity calc(var(--stories-slider-duration) * 0.4) ease-out
+    calc(var(--stories-slider-duration) * 0.55);
+}
+
+/* Nothing is laid behind the cross: under a mouse the glyph itself grows a little, with a small
+   overshoot as it settles, the way something springy does; under a press (or Escape, which sets
+   the same state) it gives, quick but never at once, and springs back on release. */
+@media (hover: hover) {
+  .stories-slider__close:hover svg {
+    scale: 1.2;
+  }
+}
+
+.stories-slider[data-open] .stories-slider__close:active svg,
+.stories-slider[data-open] .stories-slider__close[data-pressed] svg {
+  scale: 0.85;
+  transition: scale calc(var(--stories-slider-close-spring-time) / 2)
+    var(--stories-slider-close-press-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* A hover and a press answer at once: the cross changes with no glide. */
+  .stories-slider {
+    --stories-slider-close-spring-time: 0s;
+  }
+}

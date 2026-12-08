@@ -1,7 +1,8 @@
 /**
- * useCodeSounds: what a code input sounds like. A light key for each character and, for the last
- * one, a click in its place as the check starts; a soft undo as one is deleted; a thin "no" for one
- * it cannot hold; a softer undo for a wrong code; a press for "send again". Each is a named moment
+ * useCodeSounds: what a code input sounds like. A click as a tap takes the field, as Input's
+ * does; a light key for each character and, for the last one, a click in its place as the check
+ * starts; a soft undo as one is deleted; a thin "no" for one it cannot hold; a softer undo for a
+ * wrong code; a press for "send again". Each is a named moment
  * that lib/use-sound plays as you choose: your own sounds, a haptic tap, or nothing.
  * `on={false}` keeps it all silent.
  * Docs: https://airflib.com/docs/lib#use-code-sounds
@@ -16,7 +17,7 @@ import { useStableCallback } from "./use-stable-callback";
 /** A key on a small, firm button: lighter than a press, so a whole code typed stays quiet. */
 const KEY_SOUND = { muffle: 0.12, durationMs: 14, gain: 0.5 } as const;
 /** The last key fills the code and the check starts: in its place, a click, as the site's header
- *  sections play. Never on top of a key, which would cover it. */
+ *  sections play. Never on top of a key, which would cover it. A tap into the field plays it too. */
 const CHECK_SOUND = { on: true } as const;
 /** A character deleted: a soft undo, lighter than a key. */
 const DELETE_SOUND = { cancel: 0.3, durationMs: 10, gain: 0.45 } as const;
@@ -27,6 +28,8 @@ const WRONG_SOUND = { cancel: 0.25, gain: 0.8 } as const;
 const RESEND_SOUND = { muffle: 0.08, durationMs: 18, gain: 0.72 } as const;
 
 export interface CodeSounds {
+  /** A tap took the field: the click Input's own tap plays. */
+  tap: () => void;
   /** A character went in; `last` when it filled the code. */
   key: (last: boolean) => void;
   /** A character went out. */
@@ -53,6 +56,9 @@ export function useCodeSounds(on: boolean, shakes: number): CodeSounds {
   }, [shakes, knock]);
 
   return {
+    tap: () => {
+      if (on) playCheck();
+    },
     key: (last) => {
       if (on) (last ? playCheck : playKey)();
     },

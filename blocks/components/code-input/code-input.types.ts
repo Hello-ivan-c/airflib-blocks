@@ -102,7 +102,7 @@ export interface CodeInputProps extends Omit<
    * firm, 100 a jelly. @default 50
    */
   elasticity?: number;
-  /** Your own sound (`lib/use-sound`, silent as shipped) as characters go in and are deleted, on a refused one, on "send again", and on a wrong or right code. @default true */
+  /** Your own sound (`lib/use-sound`, silent as shipped) on the tap that takes the field, as characters go in and are deleted, on a refused one, on "send again", and on a wrong or right code. @default true */
   sound?: boolean;
   /** Words to show instead of the English defaults, any subset. @default English */
   labels?: Partial<CodeInputLabels>;

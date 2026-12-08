@@ -3,7 +3,14 @@
  * the props it hands each slot, so a part of your own takes exactly what the flow gives it.
  * Docs: https://airflib.com/flows/sign-in-flow
  */
-import type { ComponentPropsWithRef, ComponentType, FocusEvent } from "react";
+import type {
+  ComponentPropsWithRef,
+  ComponentType,
+  FocusEvent,
+  MouseEvent,
+  PointerEvent,
+  ReactNode,
+} from "react";
 
 import type { AuthLabels } from "../../lib/auth-labels";
 import type { AuthCodePurpose, AuthMode } from "../../lib/auth-steps";
@@ -53,8 +60,15 @@ export type SignInFlowLabels = AuthLabels;
 export interface SignInFlowFieldProps {
   type: "email" | "tel" | "password";
   label: string;
+  /** What your backend gets as `identifier`: give a phone number as E.164 (`+31612345678`). */
   value: string;
+  /**
+   * Every change, and whether it is whole: an email with something before the `@` and a dot in
+   * its domain, a phone number with every digit its country has, a password not empty. The flow
+   * sends nothing until it is.
+   */
   onValueChange: (value: string, whole: boolean) => void;
+  /** Refused: show the field invalid; the flow writes why under it. */
   error: boolean;
   /** A provider's sign-in is under way: the field takes no typing meanwhile. */
   disabled: boolean;
@@ -77,12 +91,21 @@ export interface SignInFlowFieldProps {
  */
 export interface SignInFlowCodeProps {
   value: string;
+  /** Every change; `""` empties the boxes after a wrong code. */
   onValueChange: (code: string) => void;
+  /** Once every box is filled: as many as your backend's codes have (the flow's own boxes take 6). */
   onComplete: (code: string) => void;
+  /** Your backend is checking the code. */
   checking: boolean;
+  /** Your backend refused the code: these words, under the boxes; empty it with `onValueChange("")`. */
   error: string | false;
+  /** The code was right: `true`, or the words that say so as the road ends (`labels.done`). */
   success: string | boolean;
+  /** Always on: offer "Send again", counting down from `resendIn` as the part appears and after each press. */
   resend: boolean;
+  /** Seconds before the code may be sent again: the flow's `resendIn`. */
+  resendIn: number;
+  /** "Send again" was pressed: the flow asks your backend for a new code. The part's own words are yours. */
   onResend: () => void;
   focused: boolean;
   radius: number;
@@ -91,12 +114,39 @@ export interface SignInFlowCodeProps {
 }
 
 /**
+ * What the flow gives a button: the main one a screen is passed by (`kind: "main"`, your primary
+ * button) and each provider's (`"provider"`, your secondary one). Keep `kind` to pick the look
+ * and spread the rest onto a real `<button>` and draw `children` inside it: they are the words with the flow's own spinner and
+ * check, and a provider's mark. The flow places the button, unfolds it, fades it while it waits
+ * and gives its width; the look, the press and the focus ring are your button's.
+ */
+export interface SignInFlowButtonProps {
+  /** Which look to draw: your primary button for `"main"`, your secondary one for `"provider"`. Not for the DOM. */
+  kind: "main" | "provider";
+  type: "submit" | "button";
+  children: ReactNode;
+  /** The main button while its field is not filled yet. */
+  disabled?: boolean | undefined;
+  /** A provider while another, or a request, is under way: it stays focusable and ignores presses. */
+  "aria-disabled"?: true | undefined;
+  /** Waiting for your backend or a provider. */
+  "aria-busy"?: true | undefined;
+  onClick?: (() => void) | undefined;
+  /** Keeps the focus where it is, so the field's button does not fold away under the press. */
+  onMouseDown: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Plays the flow's press sound. */
+  onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
+}
+
+/**
  * The components this flow is made of. Pass your own to replace one: it receives the same props,
- * so the scenario keeps working. The provider buttons and the flow's other buttons are its own.
+ * so the scenario keeps working. `button` is drawn for the main button and for each provider,
+ * and the back button and the links under the fields stay the flow's own.
  */
 export interface SignInFlowSlots {
   field?: ComponentType<SignInFlowFieldProps>;
   code?: ComponentType<SignInFlowCodeProps>;
+  button?: ComponentType<SignInFlowButtonProps>;
 }
 
 export interface SignInFlowProps extends Omit<ComponentPropsWithRef<"div">, "style"> {
@@ -123,19 +173,20 @@ export interface SignInFlowProps extends Omit<ComponentPropsWithRef<"div">, "sty
   /** Signing in: "Forgot password?" and its three screens. @default true */
   reset?: boolean;
   /**
-   * Signing up, a line under the first screen's button says the person agrees to your terms and
-   * privacy policy, linking both. @default false
+   * A line under the first screen's field says the person agrees to your terms and privacy
+   * policy, linking both: signing up, and signing in too, where a code or a provider can make the
+   * account. @default false
    */
   terms?: boolean;
-  /** Where "Terms" on the sign-up line leads. @default "/terms" */
+  /** Where "Terms" on the terms line leads. @default "/terms" */
   termsHref?: string;
-  /** Where "Privacy Policy" on the sign-up line leads. @default "/privacy" */
+  /** Where "Privacy Policy" on the terms line leads. @default "/privacy" */
   privacyHref?: string;
   /**
    * Called with the pressed provider: start its sign-in there. A promise keeps its button waiting:
    * resolved, the button shows a check; resolved with `{ error }` (the person closed the
    * provider's window, the provider refused) or rejected, the words show under the buttons and
-   * the person can press again or use the field. @default undefined
+   * the person can press again or use the field. `onDone` is not called for a provider: move on here. Left out, the buttons still show and a press does nothing, so pass `providers={[]}` until you wire one. @default undefined
    */
   onProvider?: (provider: SignInFlowProvider) => unknown;
   /**
@@ -163,6 +214,11 @@ export interface SignInFlowProps extends Omit<ComponentPropsWithRef<"div">, "sty
   tone?: SignInFlowTone;
   /** Corner radius of every component in the flow, in pixels. @default 24 */
   radius?: number;
+  /**
+   * Seconds before a code may be sent again. Match your backend's own limit per inbox, so the
+   * countdown never offers a send it would refuse. @default 30
+   */
+  resendIn?: number;
   /** Your own sound (`lib/use-sound`, silent as shipped) in every part. @default true */
   sound?: boolean;
   /** Words to show instead of the English defaults, any subset. @default English */

@@ -1,0 +1,287 @@
+/*
+ * The photo stories of a card (markup and turns: lib/card-stories).
+ *
+ * In reading order: the photos and how one crosses to the next; the segments along the top; the
+ * two tap edges, the notch an edge opens under a mouse and the photo a tap opens from it over the
+ * card; the glow of the tapped edge; then what the stories do while the row opens or folds, and
+ * with reduced motion. Their measures and timings, where the segments stand (the line they share
+ * with the cross) and the row's own glide are in stories-slider.css.
+ */
+
+/*
+ * The photos lie over the card's own, in the same place and moving with the same parallax; the
+ * one shown is opaque, the others wait just to either side, faded out, so a change is a fade with
+ * a slight sideways drift.
+ */
+.stories-slider__story {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--stories-slider-parallax) * -1);
+  z-index: 0;
+  border-radius: calc(var(--stories-slider-radius) - 1px);
+
+  /* The photo itself is a url on the element's own style (lib/card-stories). */
+  background: center / cover no-repeat;
+  opacity: 0;
+  translate: var(--stories-slider-story-drift) 0;
+  transition:
+    opacity var(--stories-slider-story-change) var(--stories-slider-story-ease),
+    translate var(--stories-slider-story-change) var(--stories-slider-story-ease);
+}
+
+.stories-slider__story[data-at="before"] {
+  translate: calc(var(--stories-slider-story-drift) * -1) 0;
+}
+
+.stories-slider__story[data-at="now"] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Turned by a tap, the photo is opened over the card from its edge (the peek below): beneath it
+   the photos stay as they were, and change at once just before it has covered them. */
+.stories-slider__story[data-curtain] {
+  translate: none;
+  transition: opacity 0s linear calc(var(--stories-slider-story-change) - 40ms);
+}
+
+.stories-slider[data-open] .stories-slider__story {
+  transform: translateX(
+    calc(var(--stories-slider-trail) * var(--stories-slider-parallax) * -1)
+  );
+}
+
+/* One segment a photo, along the top: what has shown is full, the one showing fills in its time. */
+.stories-slider__segments {
+  position: absolute;
+  opacity: 0;
+  transition: opacity var(--stories-slider-segments-out) ease-out;
+
+  /* On the corner's line, and in line with the card's text below. */
+  inset-block-start: calc(
+    var(--stories-slider-top-line) - var(--stories-slider-segment-height) / 2
+  );
+  inset-inline: var(--stories-slider-inset)
+    calc(var(--stories-slider-inset) + var(--stories-slider-close-room));
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+/* The segments come in with the cross, over the last stretch of the opening, so the card arrives
+   whole instead of gaining its top a moment after it has settled; folding, they go first. */
+.stories-slider[data-open] .stories-slider__segments {
+  opacity: 1;
+  transition: opacity var(--stories-slider-segments-in) ease-out;
+}
+
+.stories-slider[data-open][data-morphing] .stories-slider__segments {
+  transition: opacity calc(var(--stories-slider-duration) * 0.4) ease-out
+    calc(var(--stories-slider-duration) * 0.55);
+}
+
+.stories-slider__segment {
+  flex: 1;
+  block-size: var(--stories-slider-segment-height);
+  overflow: hidden;
+  border-radius: calc(var(--stories-slider-segment-height) / 2);
+  background: rgb(255 255 255 / 30%);
+}
+
+/* How full each is at rest. A turn winds them there as one bar (lib/story-wind), in the time the
+   photo takes to change. */
+.stories-slider__segment-fill {
+  display: block;
+  block-size: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.stories-slider__segment[data-state="done"] .stories-slider__segment-fill,
+.stories-slider__segment-fill[data-still] {
+  transform: none;
+}
+
+/* The photo shown fills in its time, once the bar has wound to it. With reduced motion it stands
+   full instead (`data-still`): an animation there would end at once and move the stories on. */
+.stories-slider__segment[data-state="now"]
+  .stories-slider__segment-fill:not([data-still]) {
+  animation: stories-slider-segment linear forwards;
+  animation-delay: var(--stories-slider-story-change);
+}
+
+/* Held (a finger on the card, or a card not in the middle): the segment stops where it is. */
+.stories-slider__segment[data-state="now"] .stories-slider__segment-fill[data-paused] {
+  animation-play-state: paused;
+}
+
+@keyframes stories-slider-segment {
+  to {
+    transform: none;
+  }
+}
+
+/* The card's outer thirds: a tap on the left goes back, on the right goes on. A pointer over one
+   says so: the card's grab cursor would promise a drag. */
+.stories-slider__story-edge {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  inline-size: 30%;
+  cursor: pointer;
+}
+
+.stories-slider__story-edge[data-side="back"] {
+  inset-inline-start: 0;
+}
+
+.stories-slider__story-edge[data-side="on"] {
+  inset-inline-end: 0;
+}
+
+/*
+ * Under a mouse the edge opens a notch at the card's side, and through it shows the photo a tap
+ * there turns to, lying where it will lie: the card says what is that way, with a few pixels of
+ * the picture itself. The photo (lib/card-stories) covers the whole card and is cut to the notch by
+ * a mask: a shallow bow, ( or ), whose ends run into the card's straight side with no corner. The
+ * mask is drawn 8 by 100 and stretched to the notch's size, so the bow keeps its shape on any card.
+ */
+.stories-slider__story-peek {
+  position: absolute;
+
+  /* The photo's own box, bleed and all (as `__story`), so it lies exactly where that photo will. */
+  inset-block: 0;
+  inset-inline-start: calc(var(--stories-slider-parallax) * -1);
+
+  /* The edge is 30% of the card: this is the card's width, and the bleed each side. */
+  inline-size: calc(100% / 0.3 + var(--stories-slider-parallax) * 2);
+  background: center / cover no-repeat;
+  pointer-events: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 30 8 34 8 50S0 70 0 100z'/%3E%3C/svg%3E")
+    var(--stories-slider-parallax) 50% / 0 var(--stories-slider-peek-height) no-repeat;
+  transition: mask-size var(--stories-slider-peek-out) var(--stories-slider-peek-ease-out);
+}
+
+.stories-slider__story-edge[data-side="on"] .stories-slider__story-peek {
+  inset-inline: auto calc(var(--stories-slider-parallax) * -1);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 100' preserveAspectRatio='none'%3E%3Cpath d='M8 0C8 30 0 34 0 50S8 70 8 100z'/%3E%3C/svg%3E");
+
+  /* The side's own offsets (`right 60px`) are not taken by every engine's mask-position. */
+  mask-position: calc(100% - var(--stories-slider-parallax)) 50%;
+}
+
+/* After a turn the next photo's notch opens anew (`@starting-style`), never swaps in place. */
+@media (hover: hover) {
+  .stories-slider__story-edge:hover .stories-slider__story-peek {
+    mask-size: var(--stories-slider-peek) var(--stories-slider-peek-height);
+    transition: mask-size var(--stories-slider-peek-in) var(--stories-slider-peek-ease);
+
+    @starting-style {
+      mask-size: 0 var(--stories-slider-peek-height);
+    }
+  }
+}
+
+/*
+ * A tap carries the notch on: the same bow swells from the card's side until the photo in it
+ * covers the card, as a curtain drawn the whole way, in the time a photo takes to change. Nothing
+ * is swapped: what was peeked at is what arrives. Grown this wide and tall, the bow's middle
+ * reaches past the card's far corners just as it ends.
+ */
+.stories-slider__story-edge .stories-slider__story-peek[data-opening] {
+  mask-size: 150% 500%;
+  animation: stories-slider-curtain var(--stories-slider-story-change)
+    var(--stories-slider-peek-ease) both;
+}
+
+/* Under a finger there was no notch: it opens from the side itself. */
+@keyframes stories-slider-curtain {
+  from {
+    mask-size: 0 var(--stories-slider-peek-height);
+  }
+}
+
+@media (hover: hover) {
+  .stories-slider__story-edge .stories-slider__story-peek[data-opening] {
+    animation-name: stories-slider-curtain-from-notch;
+  }
+}
+
+@keyframes stories-slider-curtain-from-notch {
+  from {
+    mask-size: var(--stories-slider-peek) var(--stories-slider-peek-height);
+  }
+}
+
+/* The tapped edge glows for a moment, soft white from that side. */
+.stories-slider__story-glow {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  inline-size: 60%;
+  pointer-events: none;
+  background: linear-gradient(to right, rgb(255 255 255 / 12%), transparent);
+  opacity: 0;
+  transform-origin: left center;
+  animation: stories-slider-glow 600ms ease-out;
+}
+
+.stories-slider__story-glow[data-side="on"] {
+  inset-inline-end: 0;
+  background: linear-gradient(to left, rgb(255 255 255 / 12%), transparent);
+  transform-origin: right center;
+}
+
+@keyframes stories-slider-glow {
+  0% {
+    scale: 0.4 1;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  35% {
+    scale: 1 1;
+  }
+}
+
+/* Its stories glide with the picture they lie over, and still cross as they do at rest. */
+.stories-slider[data-morphing] .stories-slider__story {
+  transition:
+    transform var(--stories-slider-duration) var(--stories-slider-ease),
+    opacity var(--stories-slider-story-change) var(--stories-slider-story-ease),
+    translate var(--stories-slider-story-change) var(--stories-slider-story-ease);
+}
+
+/* Folding, a card going back to its first photo only fades to it: a drift inside a card that is
+   itself on the move reads as the picture slipping. */
+.stories-slider[data-folding] .stories-slider__story[data-at] {
+  translate: none;
+}
+
+/* A card that tucks under the first one keeps its stories where they stood in it, as it keeps
+   its own photo (above). */
+.stories-slider[data-folding]:not([data-open])
+  .stories-slider__slot:not([data-cover])
+  .stories-slider__story {
+  transform: translateX(
+    calc(var(--stories-slider-trail) * var(--stories-slider-parallax) * -1)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* A hover answers at once: the notch opens and closes with no glide. */
+  .stories-slider {
+    --stories-slider-peek-in: 0s;
+    --stories-slider-peek-out: 0s;
+  }
+
+  /* A photo turned at a tap fades in where it stands: no sideways drift. */
+  .stories-slider__story[data-at] {
+    translate: none;
+    transition-property: opacity;
+  }
+}

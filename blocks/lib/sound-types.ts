@@ -12,7 +12,9 @@ export type SoundName =
   | "place"
   | "found"
   | "drop-press"
-  | "drop-release";
+  | "drop-release"
+  | "wave-out"
+  | "wave-in";
 
 /** Shape a clip at play time. */
 export interface TapOptions {
@@ -38,4 +40,6 @@ export interface TapOptions {
   gain?: number;
   /** Pitch multiply (tap / swipe / shuffle / place). @default 1 */
   playbackRate?: number;
+  /** Where it sounds, left −1 to right 1: a run of them can travel with what moves. @default 0 */
+  pan?: number;
 }

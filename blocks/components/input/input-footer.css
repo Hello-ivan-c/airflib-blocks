@@ -1,0 +1,116 @@
+/*
+ * Under Input's field: the notice, the line for a hint or an error, and how its words change. A
+ * section of input.css, which holds the tokens.
+ */
+
+.input__notice {
+  margin: 6px 0 0;
+  padding-inline: var(--input-inset);
+  color: var(--input-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Kept in the page while it has nothing to say, so its words are read out as they come: then it
+   takes no room. */
+.input__notice:empty {
+  margin-block-start: 0;
+}
+
+/* The line under the field opens its room and shuts it on a soft ease (grid rows from 0 to its
+   height), so what follows the field moves with it instead of jumping. */
+.input__footer-room {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--input-footer) var(--input-ease);
+}
+
+.input__footer-room[data-open] {
+  grid-template-rows: 1fr;
+}
+
+/* The hint and the count share one line, each its 18px: lined up by that line, not by a baseline,
+   which the count's drums do not have (so the count would stand high and the line grow). */
+.input__footer {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-block-size: 0;
+  overflow: hidden;
+  padding-block-start: 6px;
+  padding-inline: var(--input-inset);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Empty, the line takes no room; it stays in the page, so a message that appears in it is read out. */
+
+.input__message {
+  flex: 1;
+  margin: 0;
+  color: var(--input-muted);
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input[data-invalid] .input__message {
+  color: var(--input-error);
+}
+
+/* Changed, the line's words cross-fade: the old ones soften away where they stand as the new ones
+   come up out of a blur (lib/rolling-note's two lines, one over the other). */
+.input__note-window {
+  display: grid;
+}
+
+.input__note-line {
+  grid-area: 1 / 1;
+}
+
+.input__note-line[data-roll="in"] {
+  animation: input-note-in var(--input-footer) var(--input-ease) both;
+}
+
+/* Out within lib/rolling-note's 320ms (--input-footer), when it takes the old line away. */
+.input__note-line[data-roll="out"] {
+  animation: input-note-out var(--input-footer) var(--input-ease) both;
+}
+
+@keyframes input-note-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+@keyframes input-note-out {
+  to {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+/* Read out, never seen. */
+.input__unseen,
+.input-counter__unseen,
+.input-meter__unseen {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input__footer-room {
+    transition: none;
+  }
+
+  .input__note-line[data-roll] {
+    animation: none;
+  }
+
+  .input__note-line[data-roll="out"] {
+    display: none;
+  }
+}

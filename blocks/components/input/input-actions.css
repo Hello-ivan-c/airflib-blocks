@@ -1,0 +1,196 @@
+/*
+ * Input's buttons at the end of the field: the cross that clears it (parts/clear) and the eye that
+ * shows a password (parts/eye). A section of input.css, which holds the tokens.
+ */
+
+/* Both are 44px touch targets reaching into the field's padding, so the glyph lines up with it,
+   and both are drawn as the outline is, in its ink and its weight: at rest, focused or wrong. */
+.input__clear,
+.input-eye {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline-end: -12px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--input-line);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.input__clear {
+  /* Further out than the eye: the cross is the smaller drawing, and its tips stand where the eye's
+     edge does. */
+  margin-inline-end: -16px;
+  visibility: hidden;
+  pointer-events: none;
+
+  /* Leaving, it stops being there only once its glyph has softened away. Its ink turns with the
+     outline's, as the eye's does. */
+  transition:
+    visibility 0s var(--input-duration),
+    color var(--input-duration) var(--input-ease);
+}
+
+.input__clear[data-shown] {
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    visibility 0s,
+    color var(--input-duration) var(--input-ease);
+}
+
+/* What moves is the glyph, never the button: the button keeps its whole 44px under the finger
+   while the glyph gives, so a tap anywhere in it clears, not only one on the cross. */
+.input__clear-glyph {
+  inline-size: 22px;
+  block-size: 22px;
+  overflow: visible;
+  opacity: 0;
+  filter: blur(4px);
+  scale: 0.6;
+  transition:
+    opacity var(--input-duration) var(--input-ease),
+    filter var(--input-duration) var(--input-ease),
+    scale var(--input-duration) var(--input-ease);
+}
+
+.input__clear[data-shown] .input__clear-glyph {
+  opacity: 1;
+  filter: none;
+  scale: 1;
+  transition:
+    opacity var(--input-duration) var(--input-ease),
+    filter var(--input-duration) var(--input-ease),
+    scale var(--input-pop);
+}
+
+.input__clear[data-shown]:active .input__clear-glyph {
+  scale: 0.84;
+  transition: scale var(--input-press);
+}
+
+.input__clear-glyph path {
+  fill: none;
+  stroke: currentcolor;
+
+  /* The outline's 2px, in a 20-unit drawing shown 22px wide. */
+  stroke-width: 1.82;
+  stroke-linecap: round;
+}
+
+/* The eye's ink turns with the outline's. */
+.input-eye {
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input-eye:disabled {
+  cursor: not-allowed;
+}
+
+.input__clear:focus-visible,
+.input-eye:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--input-ring) var(--input-text);
+}
+
+.input[data-focused] .input__clear,
+.input[data-focused] .input-eye {
+  color: var(--input-text);
+}
+
+.input[data-invalid] .input__clear,
+.input[data-invalid] .input-eye {
+  color: var(--input-error);
+}
+
+.input-eye__glyph {
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: currentcolor;
+
+  /* The outline's 2px, in a 24-unit drawing shown 22px wide. */
+  stroke-width: 2.18;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: scale var(--input-press-back);
+}
+
+/* Under a press the eye's glyph gives a little, as the cross's does, the button keeping its whole
+   44px. */
+.input-eye:active .input-eye__glyph {
+  scale: 0.88;
+  transition: scale var(--input-press);
+}
+
+/*
+ * A hidden password's dots are as wide as a letter on average (a disc is 0.41em of its size, a
+ * letter about 0.51em of the text's), and so larger: shown or hidden, the text keeps its place.
+ * Discs sit on the baseline, below a letter's middle: they are lifted 2px more than the letters, to
+ * the middle of the line the letters fill.
+ */
+.input[data-filled]:not([data-shown]) .input__control[type="password"],
+.input__ghost[data-masked] {
+  padding-block-end: calc(var(--input-text-lift) * 2 + 4px);
+  font-size: calc(var(--input-type) * 1.25);
+  letter-spacing: 0;
+}
+
+/* Struck out, the line draws from its top left down to its bottom right; taken back, it goes on
+   the same way, its top end following down after it, rather than running back up. The dash is the
+   line's length, with as long a gap before it: offset 1 is the dash still ahead of the line, 0 on
+   it, -1 gone past its end. Both ways on a soft in-and-out curve, the taking back a little
+   slower, so the line glides off rather than snapping away. */
+.input-eye__slash {
+  --input-strike-ease: cubic-bezier(0.6, 0, 0.3, 1);
+
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: -1;
+  transition: stroke-dashoffset var(--input-strike-out) var(--input-strike-ease);
+}
+
+/* The gap around the stroke, as wide as the stroke and a little room either side of it. */
+.input-eye__gap {
+  stroke: #000;
+  stroke-width: 5.5;
+}
+
+.input[data-shown] .input-eye__slash {
+  stroke-dashoffset: 0;
+  animation: input-eye-strike var(--input-strike-in) var(--input-strike-ease);
+}
+
+/* Drawn in from ahead of the line each time, whatever end it was taken away at. */
+@keyframes input-eye-strike {
+  0% {
+    stroke-dashoffset: 1;
+  }
+}
+
+.input__trailing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: 8px;
+  color: var(--input-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input__clear,
+  .input__clear-glyph,
+  .input-eye__glyph,
+  .input-eye,
+  .input-eye__slash {
+    transition: none;
+  }
+
+  .input-eye__slash {
+    animation: none;
+  }
+}

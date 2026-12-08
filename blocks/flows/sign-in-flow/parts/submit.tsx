@@ -1,12 +1,16 @@
 /**
- * Sign in flow's button: the one a screen is passed by. While your backend is asked it spins; the
- * spinner's own line then lies down as a check, and the check is what leaves with the screen.
+ * Sign in flow's main button, the one a screen is passed by, drawn by the `button` slot: the flow
+ * places it and unfolds it, and puts its words and spinner inside. While your backend is asked it
+ * spins; the spinner's own line then lies down as a check, and the check leaves with the screen.
  * Docs: https://airflib.com/flows/sign-in-flow
  */
 "use client";
 
+import type { ComponentType } from "react";
+
 import type { AuthPress } from "../../../lib/use-auth-sounds";
 import { WaitCheck } from "../../../lib/wait-check";
+import type { SignInFlowButtonProps } from "../sign-in-flow.types";
 
 // ── Constants ─────────────────────────────
 
@@ -15,6 +19,8 @@ const PREFIX = "sign-in-flow";
 // ── Part ──────────────────────────────────
 
 interface SignInFlowSubmitProps {
+  /** Yours, or the flow's own. */
+  Button: ComponentType<SignInFlowButtonProps>;
   words: string;
   /** Off, the button takes no press: the field above it is not filled yet. */
   ready: boolean;
@@ -30,6 +36,7 @@ interface SignInFlowSubmitProps {
 }
 
 export function SignInFlowSubmit({
+  Button,
   words,
   ready,
   state,
@@ -42,18 +49,30 @@ export function SignInFlowSubmit({
     // As screens change the button moves ahead of its screen, and the rest follows: it sets off
     // as its check starts to draw, a beat before the screen does.
     <div className={`${PREFIX}__lead`} data-went={moving ? "" : undefined}>
-      <button
-        className={`${PREFIX}__button`}
-        type="submit"
-        disabled={!ready}
-        aria-busy={state === "rest" ? undefined : true}
+      {/* The flow's own frame unfolds and leaves, so any button does, whatever its own styles. */}
+      <div
+        className={`${PREFIX}__unfold`}
         data-unfolds={unfolds}
         inert={unfolds === "out"}
-        {...press}
       >
-        <span className={`${PREFIX}__button-label`}>{words}</span>
-        <WaitCheck prefix={PREFIX} state={state} brisk={moving} onLanding={onLanding} />
-      </button>
+        <Button
+          kind="main"
+          type="submit"
+          disabled={!ready}
+          aria-busy={state === "rest" ? undefined : true}
+          {...press}
+        >
+          <span className={`${PREFIX}__inside`} data-state={state}>
+            <span className={`${PREFIX}__button-label`}>{words}</span>
+            <WaitCheck
+              prefix={PREFIX}
+              state={state}
+              brisk={moving}
+              onLanding={onLanding}
+            />
+          </span>
+        </Button>
+      </div>
     </div>
   );
 }

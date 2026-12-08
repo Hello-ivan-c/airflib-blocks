@@ -1,27 +1,29 @@
 /**
- * useCardDeparture: which card just left the front, and where it is in its exit.
- * A looped deck lifts the card back through the deck (`lift`). A finite deck
- * throws it out where it stands (`leave`) and fades it as it flies, then returns it
- * to the end of the deck with a fade and a small swell (`enter`). The fade runs on
- * motion values, on the same clock as the flight, so the two never drift apart.
+ * useCardDeparture: the cards that just left the front, and where each is in its exit. Several
+ * can be on their way at once: a quick run of flicks sends one after another, each on its own
+ * pose (lib/card-pose) and its own clock. A looped deck lifts the card back through the deck
+ * (`lift`). A finite deck throws it out where it stands (`leave`) and fades it as it flies, then
+ * returns it to the end of the deck with a fade and a small swell (`enter`). The fade runs on
+ * motion values, on the same clock as the flight, so the two never drift apart. How long a lifted
+ * card takes to reach the back is the deck's own CSS glide, read as the card leaves (`liftVar`).
  * Docs: https://airflib.com/docs/lib#use-card-departure
  */
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
   animate,
   type AnimationPlaybackControls,
   type MotionValue,
-  useMotionValue,
+  motionValue,
 } from "motion/react";
 
+import type { CardPose } from "./card-pose";
 import { THROW_MS } from "./card-throw";
+import { cssTime } from "./css-time";
 
 // ── Constants ─────────────────────────────
 
-/** Match --card-browse-stack-slot-duration. */
-const LIFT_MS = 480;
 const ENTER_MS = 300;
 const MS_PER_SECOND = 1000;
 /** The fade ends a little before the flight does, so the card is gone when it stops. */
@@ -35,93 +37,149 @@ export interface UseCardDepartureOptions {
   loop: boolean;
   /** Skip the exit entirely; the deck just steps. */
   reducedMotion: boolean;
+  /** The deck's root: the time below is read from it. */
+  root: RefObject<HTMLElement | null>;
+  /**
+   * Name of the CSS time the deck's cards glide to their new slots in, on `root` or above it
+   * (lib/css-time): a looped card stays lifted for that long, whatever the page's theme makes it.
+   */
+  liftVar: string;
+}
+
+/** One card on its way: draw it from `pose`, and from `fade` and `swell` while it is thrown. */
+export interface Departure {
+  id: string;
+  phase: DeparturePhase;
+  pose: CardPose;
+  fade: MotionValue<number>;
+  swell: MotionValue<number>;
 }
 
 export interface CardDeparture {
-  /** The card that is leaving, or null when the deck is at rest. */
-  id: string | null;
-  phase: DeparturePhase | null;
-  /** Opacity and scale of the leaving card; bind them to it while `phase` is set. */
-  fade: MotionValue<number>;
-  swell: MotionValue<number>;
-  /** Call as the deck steps, with the card that left the front. */
-  start: (id: string) => void;
-  /** Call when the thrown card has finished flying out. */
-  exited: () => void;
+  /** The card with this id, if it is on its way. */
+  of: (id: string) => Departure | undefined;
+  /** Call as the deck steps: the card that left, its pose, and when that pose has landed. */
+  start: (id: string, pose: CardPose, settled: Promise<void>) => void;
+  /** The card is in front again before it has landed: it is on its way no more. */
+  cancel: (id: string) => void;
+}
+
+interface Running {
+  timers: number[];
+  animations: AnimationPlaybackControls[];
 }
 
 export function useCardDeparture({
   loop,
   reducedMotion,
+  root,
+  liftVar,
 }: UseCardDepartureOptions): CardDeparture {
-  const [departure, setDeparture] = useState<{
-    id: string;
-    phase: DeparturePhase;
-  } | null>(null);
-  const current = useRef(departure);
-  const timer = useRef<number | null>(null);
-  const running = useRef<AnimationPlaybackControls[]>([]);
-  const fade = useMotionValue(1);
-  const swell = useMotionValue(1);
+  const [departures, setDepartures] = useState<readonly Departure[]>([]);
+  // What each departure has running, so a card sent again, or the deck going, stops it.
+  const running = useRef(new Map<string, Running>());
+  /** Each start gets its own token: a late promise of an older run never touches a newer one. */
+  const tokens = useRef(new Map<string, object>());
 
-  const set = useCallback((next: { id: string; phase: DeparturePhase } | null) => {
-    current.current = next;
-    setDeparture(next);
+  const stop = useCallback((id: string) => {
+    const was = running.current.get(id);
+    if (!was) return;
+    for (const timer of was.timers) window.clearTimeout(timer);
+    for (const animation of was.animations) animation.stop();
+    running.current.delete(id);
   }, []);
-  /** Stop the pending timer and any running fade, so an older exit can never fight a newer one. */
-  const clearTimer = useCallback(() => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = null;
-    for (const controls of running.current) controls.stop();
-    running.current = [];
-  }, []);
-  useEffect(() => clearTimer, [clearTimer]);
+  // The deck going: nothing runs on, and no exit still waiting for its card to land starts anew.
+  useEffect(() => {
+    const all = running.current;
+    const live = tokens.current;
+    return () => {
+      for (const id of [...all.keys()]) stop(id);
+      live.clear();
+    };
+  }, [stop]);
 
-  const finish = useCallback(() => {
-    fade.set(1);
-    swell.set(1);
-    set(null);
-  }, [fade, swell, set]);
+  const update = useCallback((id: string, next: Departure | null) => {
+    setDepartures((list) => {
+      const others = list.filter((departure) => departure.id !== id);
+      return next ? [...others, next] : others;
+    });
+  }, []);
+
+  const finish = useCallback(
+    (id: string, token: object) => {
+      if (tokens.current.get(id) !== token) return;
+      stop(id);
+      tokens.current.delete(id);
+      update(id, null);
+    },
+    [stop, update],
+  );
+
+  const cancel = useCallback(
+    (id: string) => {
+      stop(id);
+      tokens.current.delete(id);
+      update(id, null);
+    },
+    [stop, update],
+  );
 
   const start = useCallback(
-    (id: string) => {
-      clearTimer();
-      fade.set(1);
-      swell.set(1);
+    (id: string, pose: CardPose, settled: Promise<void>) => {
+      // Sent again while still on its way, the card starts over; with reduced motion it just steps.
+      cancel(id);
       if (reducedMotion) return;
+      const token = {};
+      tokens.current.set(id, token);
+      const fade = motionValue(1);
+      const swell = motionValue(1);
+      const own: Running = { timers: [], animations: [] };
+      running.current.set(id, own);
+      const later = (ms: number) =>
+        new Promise<void>((resolve) => {
+          own.timers.push(window.setTimeout(resolve, ms));
+        });
+      const current = () => tokens.current.get(id) === token;
+
       if (loop) {
-        set({ id, phase: "lift" });
-        timer.current = window.setTimeout(finish, LIFT_MS);
+        update(id, { id, phase: "lift", pose, fade, swell });
+        // Lifted until it has both sprung home and reached the back of the deck.
+        void Promise.all([settled, later(cssTime(root.current, liftVar))]).then(() => {
+          finish(id, token);
+        });
         return;
       }
-      set({ id, phase: "leave" });
-      running.current = [
+      update(id, { id, phase: "leave", pose, fade, swell });
+      own.animations.push(
         animate(fade, 0, {
           duration: (THROW_MS * FADE_OUT_SHARE) / MS_PER_SECOND,
           ease: "easeOut",
         }),
-      ];
+      );
+      void settled
+        .then(() => {
+          if (!current()) return undefined;
+          fade.set(0);
+          swell.set(ENTER_SCALE_FROM);
+          update(id, { id, phase: "enter", pose, fade, swell });
+          const options = {
+            duration: ENTER_MS / MS_PER_SECOND,
+            ease: "easeOut",
+          } as const;
+          own.animations.push(animate(fade, 1, options), animate(swell, 1, options));
+          return later(ENTER_MS);
+        })
+        .then(() => {
+          finish(id, token);
+        });
     },
-    [loop, reducedMotion, clearTimer, fade, swell, set, finish],
+    [loop, reducedMotion, root, liftVar, cancel, update, finish],
   );
 
-  const exited = useCallback(() => {
-    const leaving = current.current;
-    if (leaving?.phase !== "leave") return;
-    fade.set(0);
-    swell.set(ENTER_SCALE_FROM);
-    set({ id: leaving.id, phase: "enter" });
-    const options = { duration: ENTER_MS / MS_PER_SECOND, ease: "easeOut" } as const;
-    running.current = [animate(fade, 1, options), animate(swell, 1, options)];
-    timer.current = window.setTimeout(finish, ENTER_MS);
-  }, [fade, swell, set, finish]);
+  const of = useCallback(
+    (id: string) => departures.find((departure) => departure.id === id),
+    [departures],
+  );
 
-  return {
-    id: departure?.id ?? null,
-    phase: departure?.phase ?? null,
-    fade,
-    swell,
-    start,
-    exited,
-  };
+  return { of, start, cancel };
 }

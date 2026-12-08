@@ -6,6 +6,7 @@
 "use client";
 
 import { Input } from "../../../components/input";
+import type { CSSVariables } from "../../../lib/css-variables";
 import { LockIcon, MailIcon, PhoneIcon } from "../../../lib/field-icons";
 import type { SignInFlowFieldProps } from "../sign-in-flow.types";
 
@@ -18,6 +19,13 @@ const WHOLE_EMAIL = /^\S+@\S+\.\S+$/;
  * person reaches every other screen by their own press, and the keyboard should already be up.
  */
 const TAKES_FOCUS = { autoFocus: true } as const;
+/** The field takes the flow's own field tokens, so the flow is themed in one place. */
+const FIELD_LOOK: CSSVariables = {
+  "--input-height": "var(--sign-in-flow-field-height)",
+  "--input-type": "var(--sign-in-flow-field-type)",
+  "--input-text": "var(--sign-in-flow-field-ink)",
+  "--input-outline-width": "var(--sign-in-flow-field-edge)",
+};
 
 // ── Part ──────────────────────────────────
 
@@ -28,7 +36,7 @@ export function SignInFlowField({
   onValueChange,
   ...rest
 }: SignInFlowFieldProps) {
-  const shared = { ...rest, ...(focused ? TAKES_FOCUS : {}) };
+  const shared = { ...rest, style: FIELD_LOOK, ...(focused ? TAKES_FOCUS : {}) };
   if (type === "tel") {
     return (
       <Input

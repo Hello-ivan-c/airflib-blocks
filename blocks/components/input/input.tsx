@@ -2,8 +2,8 @@
  * Input: one labelled field for any kind of text a form asks for: plain text, an email, a
  * password with its eye and strength meter, a phone number with its country.
  * Tap it and type: the label rises out of the way, the line under it helps or says what is wrong.
- * It is long because the kinds are read together: each one (text, password, phone) only fills the
- * slots of the one shell below them, `Field`, so a kind and the shell are followed in one place.
+ * Each kind (text, password, phone) is a short function that fills the slots of one shell, `Field`:
+ * the label, the box and the line under it. What a slot holds is a part in `parts/`.
  * Docs: https://airflib.com/components/input
  */
 "use client";
@@ -17,7 +17,6 @@ import {
   type RefObject,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -28,14 +27,17 @@ import { pickCountries, type PhoneCountry } from "../../lib/phone-countries";
 import { formatNational } from "../../lib/phone-number";
 import { placeFieldVars } from "../../lib/place-field";
 import { RollingNote } from "../../lib/rolling-note";
-import { setInputValue } from "../../lib/set-input-value";
 import { useCapsLock } from "../../lib/use-caps-lock";
 import { useControllable } from "../../lib/use-controllable";
-import { useLaggedValue } from "../../lib/use-lagged-value";
+import { useEdgeFade } from "../../lib/use-edge-fade";
+import { useFieldErase } from "../../lib/use-field-erase";
+import { useFocusWithin } from "../../lib/use-focus-within";
+import { useInputLabelShift } from "../../lib/use-input-label-shift";
+import { useInputLeadingFold } from "../../lib/use-input-leading-fold";
 import { useMergedRef } from "../../lib/use-merged-ref";
 import { usePasswordReveal } from "../../lib/use-password-reveal";
 import { usePhoneInput } from "../../lib/use-phone-input";
-import { useReducedMotion } from "../../lib/use-reduced-motion";
+import { playPressSound, useSound } from "../../lib/use-sound";
 import { useStableCallback } from "../../lib/use-stable-callback";
 import type {
   InputBaseProps,
@@ -58,16 +60,35 @@ import { InputMeterLine } from "./parts/meter-line";
 import { InputOutline } from "./parts/outline";
 import { InputRevealGhost } from "./parts/reveal-ghost";
 import "./input.css";
+// Sections of input.css, in the order the cascade needs: the wipe takes over the fades set before it.
+import "./input-outline.css";
+import "./input-leading.css";
+import "./input-control.css";
+import "./input-dial.css";
+import "./input-reveal.css";
+import "./input-erase.css";
+import "./input-label.css";
+import "./input-actions.css";
+import "./input-footer.css";
+import "./input-counter.css";
+import "./input-meter.css";
 
 // ── Constants ─────────────────────────────
 
 const PREFIX = "input";
-/** How long the cross wipes the text away before the field empties (input.css's `--input-erase`). */
-const ERASE_MS = 380;
-/** How long an icon taken away stays to fold out (input.css's 320ms `--input-footer`, and a frame or two). */
-const LEADING_FOLD_MS = 360;
+/** How long the cross wipes the text away before the field empties: read from the stylesheet. */
+const ERASE_DURATION_VAR = `--${PREFIX}-erase`;
+/** Where the text slot starts past the box's padding, measured for the stylesheet. */
+const LABEL_SHIFT_VAR = `--${PREFIX}-label-shift`;
+/**
+ * The field's own controls and yours (the cross, the eye, the country, a `trailing` action): each
+ * makes its own sound or none, so a tap anywhere else is a tap into the field.
+ */
+const CONTROL_TARGETS = "button, a, select, [tabindex]";
 /** A press on these inside the field is theirs; anywhere else on the field types into it. */
-const OWN_PRESS_TARGETS = "input, button, a, select, textarea, [tabindex]";
+const OWN_PRESS_TARGETS = `input, textarea, ${CONTROL_TARGETS}`;
+/** The tap that takes the field: a click, the same one the eye and the country play. */
+const FIELD_TAP_SOUND = { on: true } as const;
 /** A placeholder in the country's own grouping: these digits poured into its mask. */
 const PLACEHOLDER_DIGITS = "123456789012345";
 
@@ -121,6 +142,8 @@ interface FieldProps {
   };
   kind: InputType;
   text: InputLabels;
+  /** Whether a tap into the field makes its sound. */
+  sound: boolean;
   /** The text the input shows. */
   shown: string;
   /** The count, when it runs ahead of the text: none as the cross wipes it. */
@@ -185,7 +208,7 @@ function TextInput({
   });
   const canClear = clearable && !base.disabled && !base.readOnly;
   // Pressed, the cross dissolves at once, shrinking, while the text is wiped away.
-  const { erasing, erase } = useErase(inputRef);
+  const { erasing, erase } = useFieldErase(inputRef, ERASE_DURATION_VAR);
   const clearShown = canClear && value !== "" && !erasing;
 
   return (
@@ -193,6 +216,7 @@ function TextInput({
       base={base}
       kind={type}
       text={text}
+      sound={sound}
       shown={value}
       // The count runs to nothing as the cross is pressed, while the text still wipes away.
       length={erasing ? 0 : undefined}
@@ -258,6 +282,7 @@ function PasswordInput({
       base={{ ...base, id: inputId, minLength: minLengthProp }}
       kind="password"
       text={text}
+      sound={sound}
       shown={value}
       inputRef={inputRef}
       rootData={{ "data-shown": reveal.shown ? "" : undefined }}
@@ -357,6 +382,7 @@ function PhoneInput({
       base={base}
       kind="tel"
       text={text}
+      sound={sound}
       shown={phone.text}
       inputRef={inputRef}
       defaults={{
@@ -419,6 +445,7 @@ function Field({
   base,
   kind,
   text,
+  sound,
   shown,
   length = shown.length,
   inputRef,
@@ -470,11 +497,13 @@ function Field({
   const mergedRef = useMergedRef(inputRef, ref);
   const [focused, setFocused] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  // Your sound here: each `useSound` plays what lib/use-sound's `YOUR_SOUND` does.
+  const playTap = useSound("switch", FIELD_TAP_SOUND);
   // The field is focused while anything in it is: the input, or its own controls (a phone number's
   // country, open to a pick), so the label stays up through it.
   useFocusWithin(boxRef, setFocused);
   const slotRef = useRef<HTMLSpanElement>(null);
-  useLabelShift(boxRef, slotRef, labelStyle === "float");
+  useInputLabelShift(boxRef, slotRef, LABEL_SHIFT_VAR, labelStyle === "float");
   // Dots and letters are not quite as wide: a password shown or hidden scrolls a little.
   useEdgeFade(inputRef, shown, control.type);
 
@@ -484,7 +513,7 @@ function Field({
   // The kind's own line takes the hint's place; an error takes its place in turn.
   const noted = errorText === undefined && note !== undefined;
   const counted = counter !== undefined;
-  const leadingFold = useLeadingFold(leading);
+  const leadingFold = useInputLeadingFold(leading, draws(leading));
   // Emptied, the room starts to shut at once and takes as long as the last words take to fade
   // (lib/rolling-note's 320ms, the CSS's --input-footer), so the two end together, with no jump.
   const footerOpen = counted || (noted ? noteShown : (message ?? "") !== "");
@@ -540,6 +569,10 @@ function Field({
         ref={boxRef}
         className={`${PREFIX}__box`}
         onPointerDown={(event) => {
+          // The tap that takes the field: one sound in, none for each caret move after.
+          if (sound && !focused && !disabled && tapIntoField(event)) {
+            playPressSound(playTap, event);
+          }
           // Where the browser honours it, the input keeps focus through the press: no blur between.
           if (pressOnBox(event)) event.preventDefault();
         }}
@@ -633,196 +666,19 @@ function Field({
 
 // ── Internals ─────────────────────────────
 
-/**
- * Text longer than the field fades out at the side it runs on past, never cut or ended in "…": the
- * input carries `data-more-start` / `data-more-end` while there is more text that way, and the CSS
- * fades that edge by a mask, so it works on any background. Measured on whatever scrolls the text,
- * and again whenever the text or its drawing (dots or letters) changes.
- */
-function useEdgeFade(
-  inputRef: RefObject<HTMLInputElement | null>,
-  value: string,
-  type: string | undefined,
-) {
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    if (!input) return undefined;
-    const measure = () => {
-      measureEdges(input);
-    };
-    // The caret moving scrolls the text without changing it: arrows, a press, a selection.
-    const events = ["scroll", "input", "keyup", "pointerup", "focus", "blur"] as const;
-    for (const name of events) input.addEventListener(name, measure);
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(input);
-    return () => {
-      for (const name of events) input.removeEventListener(name, measure);
-      observer?.disconnect();
-    };
-  }, [inputRef]);
-
-  // A value set from outside, or the other drawing, scrolls nothing and fires none of those.
-  useLayoutEffect(() => {
-    if (inputRef.current) measureEdges(inputRef.current);
-  }, [inputRef, value, type]);
-}
-
-/** Marks the input's ends that have more text past them. */
-function measureEdges(input: HTMLInputElement) {
-  const hidden = input.scrollWidth - input.clientWidth;
-  // `scrollLeft` is negative right to left; its size is how far from the start it is.
-  const scrolled = Math.abs(input.scrollLeft);
-  input.toggleAttribute("data-more-start", hidden > 1 && scrolled > 1);
-  input.toggleAttribute("data-more-end", hidden > 1 && scrolled < hidden - 1);
-}
-
-/**
- * The cross first wipes the text away, end first, softening as it goes (CSS, `data-erasing`), then
- * empties the field. With reduced motion it empties at once; a second press mid-wipe waits for the
- * first.
- */
-function useErase(inputRef: RefObject<HTMLInputElement | null>) {
-  const reducedMotion = useReducedMotion();
-  const [erasing, setErasing] = useState(false);
-
-  // The wipe runs as long as the CSS's, then the field empties; unmounted before, nothing is left
-  // waiting.
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!erasing || !input) return undefined;
-    const timer = window.setTimeout(() => {
-      input.removeAttribute("data-erasing");
-      setErasing(false);
-      emptyField(input);
-    }, ERASE_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [erasing, inputRef]);
-
-  const erase = () => {
-    const input = inputRef.current;
-    if (!input || erasing) return;
-    if (reducedMotion) {
-      emptyField(input);
-      return;
-    }
-    input.setAttribute("data-erasing", "");
-    setErasing(true);
-  };
-
-  return { erasing, erase };
-}
-
-/** Empties the field as typing would, so `onChange` and form libraries hear it, and keeps typing there. */
-function emptyField(input: HTMLInputElement) {
-  setInputValue(input, "");
-  input.focus();
-}
-
-/**
- * What the leading icon's room shows as `leading` comes and goes: an icon taken away lingers to
- * fold out (the CSS's --input-footer), a new one folds in. Told by whether there is an icon, not
- * by the element, which is new on every render.
- */
-function useLeadingFold(leading: ReactNode) {
-  const present = draws(leading);
-  const [wasPresent, folding] = useLaggedValue(present, LEADING_FOLD_MS);
-  // The icon as it came in, kept to show while it folds out: taken when it comes (React's "store
-  // what changed" pattern), not on every render, as the element is new each time.
-  const [kept, setKept] = useState(leading);
-  const [seen, setSeen] = useState(present);
-  // Only an icon switched on folds in: one there from the first frame is simply there, or its
-  // label would slide aside and back.
-  const [arriving, setArriving] = useState(false);
-  if (seen !== present) {
-    setSeen(present);
-    if (present) {
-      setKept(leading);
-      setArriving(true);
-    }
-  }
-  return {
-    /** Kept while a removed icon folds away, so the label and outline follow it there. */
-    drawn: present || wasPresent,
-    icon: present ? leading : kept,
-    folding,
-    leaving: !present,
-    arriving,
-  };
-}
-
-/**
- * How far the input's slot starts past the box's padding (past a `leading` icon), as
- * `--input-label-shift` on the box: the gap in the outline opens there, over the rising label.
- */
-function useLabelShift(
-  boxRef: RefObject<HTMLDivElement | null>,
-  slotRef: RefObject<HTMLSpanElement | null>,
-  enabled: boolean,
-) {
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const slot = slotRef.current;
-    if (!enabled || !box || !slot) return undefined;
-    const measure = () => {
-      const padding = Number.parseFloat(getComputedStyle(box).paddingInlineStart) || 0;
-      const rtl = getComputedStyle(box).direction === "rtl";
-      const start = rtl
-        ? box.clientWidth - slot.offsetLeft - slot.offsetWidth
-        : slot.offsetLeft;
-      box.style.setProperty(
-        `--${PREFIX}-label-shift`,
-        `${String(Math.max(0, start - padding))}px`,
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    // The slot narrows as what stands before it widens (a longer dial code), so its size tells.
-    const observer = new ResizeObserver(measure);
-    observer.observe(slot);
-    return () => {
-      observer.disconnect();
-    };
-  }, [boxRef, slotRef, enabled]);
-}
-
 /** A press on the field's padding or its icon, which types into it as a tap anywhere on a native field does. */
 function pressOnBox(event: PointerEvent<HTMLDivElement>): boolean {
   if (!event.isPrimary || event.button !== 0) return false;
   return !(event.target instanceof Element && event.target.closest(OWN_PRESS_TARGETS));
 }
 
+/** A press into the field itself, its text or padding, not on one of its controls. */
+function tapIntoField(event: PointerEvent<HTMLDivElement>): boolean {
+  if (!event.isPrimary) return false;
+  return !(event.target instanceof Element && event.target.closest(CONTROL_TARGETS));
+}
+
 /** Whether a node draws anything: `false`, `null` and `""` (a `cond && icon` left off) do not. */
 function draws(node: ReactNode): boolean {
   return node !== undefined && node !== null && node !== "" && typeof node !== "boolean";
-}
-
-/** Tells whether focus is anywhere inside `boxRef`, moving within it never counting as leaving. */
-function useFocusWithin(
-  boxRef: RefObject<HTMLDivElement | null>,
-  onChange: (focused: boolean) => void,
-) {
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box) return undefined;
-    // Focused before it could listen (`autoFocus`), it is focused from the start.
-    if (box.contains(document.activeElement)) onChange(true);
-    const enter = () => {
-      onChange(true);
-    };
-    const leave = (event: globalThis.FocusEvent) => {
-      if (event.relatedTarget instanceof Node && box.contains(event.relatedTarget)) {
-        return;
-      }
-      onChange(false);
-    };
-    box.addEventListener("focusin", enter);
-    box.addEventListener("focusout", leave);
-    return () => {
-      box.removeEventListener("focusin", enter);
-      box.removeEventListener("focusout", leave);
-    };
-  }, [boxRef, onChange]);
 }

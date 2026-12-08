@@ -1,5 +1,5 @@
 /**
- * Agent emotions: a character for your agent, made of parts you restyle one by one: body, eyes,
+ * Bot emotions and avatar: a character for your agent, made of parts you restyle one by one: body, eyes,
  * brows, mouth, tongue. It has an expression for every mood, turns from any one into any other
  * without a seam, talks or keeps quiet in each of them, and is never still: it breathes, blinks
  * and makes small gestures, body and face together. Without its body, the face is drawn on
@@ -16,7 +16,7 @@ import { parseColor } from "../../lib/css-color";
 import type { CSSVariables } from "../../lib/css-variables";
 import { fogMotion, stepFog } from "../../lib/face-body";
 import { FACE_EMOTIONS } from "../../lib/face-emotions";
-import { FACE_BOX, FACE_LINE } from "../../lib/face-geometry";
+import { FACE_BOX, FACE_LINE, FACE_MIDDLE } from "../../lib/face-geometry";
 import { actedPose, FACE_GESTURES, NO_GESTURES } from "../../lib/face-gestures";
 import { livePose } from "../../lib/face-life";
 import { FACE_PARTS, type FaceDrawing, facePaths } from "../../lib/face-paths";
@@ -57,6 +57,10 @@ const LICK_EDGE_LINE = 0.6;
 const FOG_SPAN = 130;
 /** Canvas px per CSS px, at most: mist has no fine detail to lose. */
 const FOG_DENSITY = 2;
+/** `bodySize` and `faceSize` at their default draw the character as designed; 0 is half, 100 half again. */
+const SIZE_DEFAULT = 50;
+const SIZE_MOST = 100;
+const SIZE_LEAST_SCALE = 0.5;
 
 // ── Types ─────────────────────────────────
 
@@ -88,6 +92,8 @@ export function AgentEmotions({
   eyes = true,
   brows = true,
   mouth = true,
+  bodySize = SIZE_DEFAULT,
+  faceSize = SIZE_DEFAULT,
   parts,
   className,
   ...rest
@@ -205,8 +211,10 @@ export function AgentEmotions({
 
   const name = typeof emotion === "string" ? emotion : "custom";
   // The stylesheet sizes the body from the fog's span, and its plain disc takes the mood's colour.
+  // Without a body there is nothing to size: the face keeps its own place and size.
+  const bodyScale = body ? sizeScale(bodySize) : 1;
   const bodyStyle: CSSVariables = {
-    "--agent-emotions-span": FOG_SPAN / FACE_BOX,
+    "--agent-emotions-span": (FOG_SPAN / FACE_BOX) * bodyScale,
     "--agent-emotions-mood": `rgb(${String(pose.bodyRed)} ${String(pose.bodyGreen)} ${String(pose.bodyBlue)})`,
   };
   return (
@@ -236,65 +244,95 @@ export function AgentEmotions({
         focusable="false"
       >
         {/* The body carries the face: where it hops and leans, the face goes with it. */}
-        <g data-part="bodyAt" transform={first.bodyAt}>
-          <g data-part="face" className={`${PREFIX}__features`} transform={first.face}>
-            <path data-part="leftEye" className={`${PREFIX}__eye`} d={first.leftEye} />
-            <path data-part="rightEye" className={`${PREFIX}__eye`} d={first.rightEye} />
-            {/* The light in the eyes and the tears under them: there always, with no size until
+        {/* Sized as the body is, so the face hops and leans as far as the body does; inside it,
+            the features are sized to faceSize whatever the body's size. */}
+        <g transform={scaledAboutMiddle(bodyScale)}>
+          <g data-part="bodyAt" transform={first.bodyAt}>
+            <g transform={scaledAboutMiddle(sizeScale(faceSize) / bodyScale)}>
+              <g
+                data-part="face"
+                className={`${PREFIX}__features`}
+                transform={first.face}
+              >
+                <path
+                  data-part="leftEye"
+                  className={`${PREFIX}__eye`}
+                  d={first.leftEye}
+                />
+                <path
+                  data-part="rightEye"
+                  className={`${PREFIX}__eye`}
+                  d={first.rightEye}
+                />
+                {/* The light in the eyes and the tears under them: there always, with no size until
                 an expression wants them. Two spots an eye, in the drawing's order. */}
-            {first.sparkles.map((spot, index) => (
-              <circle
-                // The spots never change in number or order: their place is who they are.
-                key={index}
-                data-part="sparkle"
-                className={`${PREFIX}__sparkle`}
-                cx={spot.x}
-                cy={spot.y}
-                r={spot.radius}
-              />
-            ))}
-            <path data-part="leftTear" className={`${PREFIX}__tear`} d={first.leftTear} />
-            <path
-              data-part="rightTear"
-              className={`${PREFIX}__tear`}
-              d={first.rightTear}
-            />
-            <path data-part="leftBrow" className={`${PREFIX}__brow`} d={first.leftBrow} />
-            <path
-              data-part="rightBrow"
-              className={`${PREFIX}__brow`}
-              d={first.rightBrow}
-            />
-            <path
-              data-part="mouth"
-              className={`${PREFIX}__mouth`}
-              d={first.mouth}
-              strokeWidth={FACE_LINE}
-            />
-            {/* The tongue is cut to the mouth on a group: on the tongue itself the cut would turn
+                {first.sparkles.map((spot, index) => (
+                  <circle
+                    // The spots never change in number or order: their place is who they are.
+                    key={index}
+                    data-part="sparkle"
+                    className={`${PREFIX}__sparkle`}
+                    cx={spot.x}
+                    cy={spot.y}
+                    r={spot.radius}
+                  />
+                ))}
+                <path
+                  data-part="leftTear"
+                  className={`${PREFIX}__tear`}
+                  d={first.leftTear}
+                />
+                <path
+                  data-part="rightTear"
+                  className={`${PREFIX}__tear`}
+                  d={first.rightTear}
+                />
+                <path
+                  data-part="leftBrow"
+                  className={`${PREFIX}__brow`}
+                  d={first.leftBrow}
+                />
+                <path
+                  data-part="rightBrow"
+                  className={`${PREFIX}__brow`}
+                  d={first.rightBrow}
+                />
+                <path
+                  data-part="mouth"
+                  className={`${PREFIX}__mouth`}
+                  d={first.mouth}
+                  strokeWidth={FACE_LINE}
+                />
+                {/* The tongue is cut to the mouth on a group: on the tongue itself the cut would turn
                 with it. */}
-            <clipPath id={id}>
-              <path data-part="mouth" d={first.mouth} />
-            </clipPath>
-            <g className={`${PREFIX}__mouth-inside`} clipPath={`url(#${id})`}>
-              <ellipse
-                data-part="tongue"
-                className={`${PREFIX}__tongue`}
-                transform={first.tongue.at}
-                cx={0}
-                cy={first.tongue.y}
-                rx={first.tongue.radiusX}
-                ry={first.tongue.radiusY}
-              />
+                <clipPath id={id}>
+                  <path data-part="mouth" d={first.mouth} />
+                </clipPath>
+                <g className={`${PREFIX}__mouth-inside`} clipPath={`url(#${id})`}>
+                  <ellipse
+                    data-part="tongue"
+                    className={`${PREFIX}__tongue`}
+                    transform={first.tongue.at}
+                    cx={0}
+                    cy={first.tongue.y}
+                    rx={first.tongue.radiusX}
+                    ry={first.tongue.radiusY}
+                  />
+                </g>
+                {/* The tongue stuck out: joined to the mouth along the lip, edged on its sides and tip. */}
+                <path
+                  data-part="lick"
+                  className={`${PREFIX}__lick`}
+                  d={first.lick.shape}
+                />
+                <path
+                  data-part="lickEdge"
+                  className={`${PREFIX}__lick-edge`}
+                  d={first.lick.edge}
+                  strokeWidth={FACE_LINE * LICK_EDGE_LINE}
+                />
+              </g>
             </g>
-            {/* The tongue stuck out: joined to the mouth along the lip, edged on its sides and tip. */}
-            <path data-part="lick" className={`${PREFIX}__lick`} d={first.lick.shape} />
-            <path
-              data-part="lickEdge"
-              className={`${PREFIX}__lick-edge`}
-              d={first.lick.edge}
-              strokeWidth={FACE_LINE * LICK_EDGE_LINE}
-            />
           </g>
         </g>
       </svg>
@@ -449,4 +487,15 @@ function ownTint(host: HTMLElement): BodyTint | undefined {
   if (given === "") return undefined;
   const [bodyRed, bodyGreen, bodyBlue] = parseColor(given);
   return { bodyRed, bodyGreen, bodyBlue };
+}
+
+/** A size of 0–100 as a scale: 0.5 at 0, 1 at the default 50, 1.5 at 100. */
+function sizeScale(size: number): number {
+  return SIZE_LEAST_SCALE + Math.min(Math.max(size, 0), SIZE_MOST) / SIZE_MOST;
+}
+
+/** An SVG transform that scales about the middle of the face's box. */
+function scaledAboutMiddle(scale: number): string {
+  const middle = String(FACE_MIDDLE);
+  return `translate(${middle} ${middle}) scale(${String(scale)}) translate(-${middle} -${middle})`;
 }

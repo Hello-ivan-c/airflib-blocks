@@ -14,8 +14,6 @@ import type { InputLabels } from "../input.types";
 // ── Constants ─────────────────────────────
 
 const PREFIX = "input-eye";
-/** A light switch: higher as the eye opens, lower as it closes. */
-const EYE_SOUND = { muffle: 0.2, gain: 0.7 } as const;
 /** The stroke through the eye, its top left to its bottom right, past the eye's edge. */
 const SLASH = "M3 3l18 18";
 
@@ -32,7 +30,8 @@ interface InputEyeProps {
 
 export function InputEye({ reveal, controls, disabled, sound, text }: InputEyeProps) {
   // Your sound here: each `useSound` plays what lib/use-sound's `YOUR_SOUND` does.
-  const playSwitch = useSound("switch", EYE_SOUND);
+  // A switch, told which way it goes (`on`): on as the eye shows the password, off as it hides it.
+  const playSwitch = useSound("switch");
   // The gap the stroke cuts through the eye: one mask per field.
   const gap = `${PREFIX}-gap-${useId()}`;
   const play = () => {

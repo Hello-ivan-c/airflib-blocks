@@ -23,6 +23,7 @@ import { sampleLocate } from "../../lib/sample-places";
 import { RestWhileCovered } from "../../lib/rest-while-covered";
 import { ScreenLayer } from "../../lib/screen-layer";
 import { useControllable } from "../../lib/use-controllable";
+import { PIN_WHOLE_BY_MS } from "../../lib/locate-glyph";
 import { useLateLocate } from "../../lib/use-late-locate";
 import { usePickedFields } from "../../lib/use-picked-fields";
 import { useStableCallback } from "../../lib/use-stable-callback";
@@ -32,8 +33,15 @@ import "./mobile-search-flow.css";
 // ── Constants ─────────────────────────────
 
 const DEFAULT_RADIUS_PX = 20;
-/** How long a place the reel landed on, or the pin dropped on, stays in view before the search moves on. */
-const LANDED_HOLD_MS = 900;
+/** How long a place the reel landed on stays in view before the search moves on. */
+const REEL_HOLD_MS = 900;
+/** The pin, once whole, is seen for this long before the search moves on: shorter than at rest, as the place is already in the field. */
+const PIN_SEEN_MS = 300;
+/**
+ * How long a place the pin dropped on stays in view: the pin takes its time to set down
+ * (lib/locate-glyph), so the search waits until it is whole, its sound heard, and a short beat more.
+ */
+const PIN_HOLD_MS = PIN_WHOLE_BY_MS + PIN_SEEN_MS;
 const FIRST_FIELD: MobileSearchField = {
   id: "from",
   label: "Search",
@@ -109,12 +117,14 @@ export function MobileSearchFlow({
   const single = fieldCount === "one";
   const [first = FIRST_FIELD, second = SECOND_FIELD] = fields;
   const pair = useMemo(() => [first, second] as const, [first, second]);
-  // A place the reel or the pin set stays in view a moment; then the search fills the other field, or closes.
+  // A place the reel or the pin set stays in view a moment, each for its own time; then the search
+  // fills the other field, or closes.
+  const [landedHoldMs, setLandedHoldMs] = useState(REEL_HOLD_MS);
   const picks = usePickedFields(pair, {
     picked: places,
     onPickedChange: onPlacesChange,
     onPick: onPlaceChange,
-    holdMs: LANDED_HOLD_MS,
+    holdMs: landedHoldMs,
     onMoveOn: (next) => {
       setInspire("off");
       if (single || next === null) setOpen(false);
@@ -124,6 +134,7 @@ export function MobileSearchFlow({
   const locating = useLateLocate(onLocate, {
     inFirstField: picks.filled[0].value,
     land: (name) => {
+      setLandedHoldMs(PIN_HOLD_MS);
       picks.land(first.id, name);
     },
     fill: (name) => {
@@ -207,6 +218,7 @@ export function MobileSearchFlow({
               {...given({ items: inspireWords })}
               rolling={inspire === "rolling"}
               onLand={(item) => {
+                setLandedHoldMs(REEL_HOLD_MS);
                 picks.land(second.id, item);
                 setInspire("landed");
               }}

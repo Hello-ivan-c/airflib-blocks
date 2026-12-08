@@ -19,7 +19,8 @@ import "./country.css";
 // ── Constants ─────────────────────────────
 
 const PREFIX = "input-country";
-const TAP_SOUND = { muffle: 0.3, durationMs: 22, gain: 0.7 } as const;
+/** A press on the country and a pick: the click the field's own tap and its eye play. */
+const SWITCH_SOUND = { on: true } as const;
 /** The select's value while the number's code is not in the list. */
 const OTHER = "";
 /** As long as one flag takes to fade into the next (input.css's `--input-flag-fade`). */
@@ -50,7 +51,7 @@ export function InputCountry({
 }: InputCountryProps) {
   const off = disabled || readOnly;
   // Your sound here: each `useSound` plays what lib/use-sound's `YOUR_SOUND` does.
-  const playTap = useSound("tap", TAP_SOUND);
+  const playSwitch = useSound("switch", SWITCH_SOUND);
   // Picked, the old flag fades out over the new one as it fades in, in the same place.
   const code = country?.code ?? OTHER;
   const [before, fading] = useLaggedValue(code, FLAG_FADE_MS);
@@ -79,12 +80,12 @@ export function InputCountry({
         value={country?.code ?? OTHER}
         disabled={off}
         onPointerDown={(event) => {
-          if (sound) playPressSound(playTap, event);
+          if (sound) playPressSound(playSwitch, event);
         }}
         onChange={(event) => {
           const next = countries.find((each) => each.code === event.target.value);
           if (!next) return;
-          if (sound) playTap();
+          if (sound) playSwitch();
           onPick(next);
         }}
       >

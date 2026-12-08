@@ -1,0 +1,62 @@
+/*
+ * Ripple swap. The root is the display and `__view` what it shows. While the view changes there
+ * are two views, the leaving one (`data-leaving`) laid over the display as it was. While the wave
+ * is drawn (`data-waving` on the root) the leaving view stays in front until `__wave`, a canvas,
+ * lies over both: it draws them bending and changing, and is gone again at rest. In the plainer
+ * changes (reduced motion, no WebGL) the new view fades in over the leaving one instead.
+ */
+
+.ripple-swap {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* The colour each view is painted on: set it to your screen's background.
+     One view never shows another through it. Follows the shared --airflib-surface. */
+  --ripple-swap-surface: var(--airflib-surface, #fff);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  overflow: hidden;
+}
+
+.ripple-swap__view {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  background: var(--ripple-swap-surface);
+}
+
+/* The leaving view fills the display as it is now: only the view that stays decides its size, so
+   nothing around it moves while the wave passes. */
+.ripple-swap__view[data-leaving] {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+/* Before the wave's canvas is up, the press shows nothing yet: the old view stays in front. */
+.ripple-swap[data-waving] > .ripple-swap__view[data-leaving] {
+  z-index: 2;
+}
+
+.ripple-swap__wave {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ripple-swap {
+    --ripple-swap-surface: var(--airflib-surface, #16161a);
+  }
+}
+
+[data-theme="dark"] .ripple-swap {
+  --ripple-swap-surface: var(--airflib-surface, #16161a);
+}

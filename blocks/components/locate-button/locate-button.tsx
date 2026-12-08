@@ -7,7 +7,7 @@
  */
 "use client";
 
-import { type ComponentPropsWithRef, useEffect } from "react";
+import { type ComponentPropsWithRef, useRef } from "react";
 
 import type { BlockStyle, CSSVariables } from "../../lib/css-variables";
 import { LocateGlyph } from "../../lib/locate-glyph";
@@ -22,9 +22,6 @@ import "./locate-button.css";
 const PREFIX = "locate-button";
 /** The stand-in lookup of the default `onLocate` takes this long. */
 const SAMPLE_LOOKUP_MS = 3200;
-/** Found, the tile hops (the CSS's locate-button-glad, its top at 30% of 520ms): the arrow falls
-    into the pin from there, as the tile comes down, and lands with it. */
-const HOP_TOP_MS = 156;
 const TAP_SOUND = { muffle: 0.08, durationMs: 18, gain: 0.72 } as const;
 
 // ── Types ─────────────────────────────────
@@ -82,7 +79,7 @@ export interface LocateButtonProps<T = unknown> extends Omit<
   icon?: LocateButtonIcon;
   /** Corner radius of the icon's tile, in pixels. @default 12 */
   radius?: number;
-  /** Your own sound (`lib/use-sound`, silent as shipped) on press and once found. @default true */
+  /** Your own sound (`lib/use-sound`, silent as shipped) on press and, once found, as the arrow comes to point at you. @default true */
   sound?: boolean;
   /** Words to show instead of the English defaults, any subset. @default English */
   labels?: Partial<LocateButtonLabels>;
@@ -105,6 +102,8 @@ export function LocateButton<T = unknown>({
   ...rest
 }: LocateButtonProps<T>) {
   const text = { ...DEFAULT_LABELS, ...labels };
+  // The tile under the glyph: the glyph's physics turns and presses it.
+  const markRef = useRef<HTMLSpanElement>(null);
   // Your sound here: each `useSound` plays what lib/use-sound's `YOUR_SOUND` does.
   const playTap = useSound("tap", TAP_SOUND);
   const playFound = useSound("found");
@@ -116,9 +115,6 @@ export function LocateButton<T = unknown>({
   // At rest, or after a failure: a press looks (again). Looking or just found, presses are ignored.
   const ready = phase !== "locating" && phase !== "found";
 
-  useEffect(() => {
-    if (phase === "found" && sound) playFound();
-  }, [phase, sound, playFound]);
   const rootStyle: CSSVariables = {
     ...placeFieldVars(PREFIX, tone),
     ...style,
@@ -146,12 +142,16 @@ export function LocateButton<T = unknown>({
         if (phaseProp === undefined) own.locate();
       }}
     >
-      <span className={`${PREFIX}__mark`}>
+      <span ref={markRef} className={`${PREFIX}__mark`}>
         <LocateGlyph
           prefix={PREFIX}
           phase={phase}
           filled={icon === "filled"}
-          foundAfterMs={HOP_TOP_MS}
+          tile={markRef}
+          // The motion says when: as the arrow first points at you, the pin a beat behind it.
+          onArrive={() => {
+            if (sound) playFound();
+          }}
         />
       </span>
       <span className={`${PREFIX}__text`}>

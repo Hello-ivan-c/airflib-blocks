@@ -9,8 +9,7 @@
  * hit hard, and the one drop gives once, narrower and taller, rebounds a little and stops clean.
  * Parting, the waist lets go first, then they fly apart, once a hair past their places and straight
  * back, the soft join between them easing off as they go, so it breaks wide, not thin. As one body
- * its corners settle a little rounder, as round for its height as the boxes are for theirs: boxes
- * as round as they go make a pill.
+ * it always settles into a pill, whatever the boxes' corners: the merged code reads as one word.
  * Each gap runs together on its own, as softly as its join says: still, the boxes stand exactly as
  * they are, so the start and the end of it never jump.
  * Docs: https://airflib.com/docs/lib#use-code-merge
@@ -178,12 +177,8 @@ export function useCodeMerge(
     const first = boxes[0];
     const last = boxes[gaps];
     if (!first || !last) return undefined;
-    // As round for its height as a box is for its narrower side.
-    const roundness = Math.min(
-      first.radius / (Math.min(first.width, first.height) / 2),
-      1,
-    );
-    const barRadius = (roundness * first.height) / 2;
+    // One body is a pill, however round the boxes were.
+    const barRadius = first.height / 2;
     // The boxes side by side as one bar, its corners `round` of the way from theirs to its own,
     // `wobbleMs` into its wobble (none when left out): narrower and taller, then wider and lower.
     const bar = (round: number, wobbleMs = WOBBLE_MS) => {

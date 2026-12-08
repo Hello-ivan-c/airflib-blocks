@@ -1,0 +1,58 @@
+/*
+ * Card browse flow: only the layout of the scenario, and the sizes and paint the deck and the row
+ * must agree on so the front card opens into the row in place. Each component styles itself.
+ */
+
+.card-browse-flow {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Width of a card in the row, and the width the deck lays its text out at. */
+  --card-browse-flow-card-width: 280px;
+
+  /* How much smaller a card sits in the deck than in the row. */
+  --card-browse-flow-stack-scale: 0.85;
+
+  /* Height of the deck. */
+  --card-browse-flow-stack-height: 360px;
+
+  /* Height of the open row, and of the flow: folded, it keeps the row's room. */
+  --card-browse-flow-row-height: 580px;
+
+  /* How far a photo trails its card in the row; the deck's photos run as far past their cards. */
+  --card-browse-flow-parallax: 60px;
+
+  /* Wash of a card with no accent and no photo. */
+  --card-browse-flow-accent: #6e7782;
+
+  /* Colour of a card's title; unset, it follows each card's accent. */
+  --card-browse-flow-text: initial;
+
+  /* Colour of a card's line; unset, it follows each card's accent. */
+  --card-browse-flow-muted: initial;
+
+  /* Colour of the line around a card, in the deck and the row; unset, it follows each card's accent. */
+  --card-browse-flow-edge: initial;
+
+  /* Thickness of the line around a card; 0 for none. */
+  --card-browse-flow-edge-width: 2px;
+
+  /* Shadow under the cards. */
+  --card-browse-flow-shadow: rgb(0 0 0 / 10%);
+
+  /* The stage colour the cards behind and beside the front one fade toward. */
+  --card-browse-flow-ambient: var(--airflib-surface, #ececec);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+
+  /* An open row runs past both sides. It is seen there, and counts as ink: it never scrolls the page. */
+  contain: layout;
+}
+
+/* Both components in one cell: the row opens over the deck, out of its front card. */
+.card-browse-flow > * {
+  grid-area: 1 / 1;
+}

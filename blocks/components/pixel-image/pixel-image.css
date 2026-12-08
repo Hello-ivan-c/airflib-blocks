@@ -1,0 +1,195 @@
+/*
+ * Pixel image. The root is a plate holding the real image and, over it, `__canvas`, which develops
+ * the image out of a field of dots on the graphics card as it comes, swells them into the sharp
+ * picture, and swells them for a press's wave while it loads. Between the dots the plate shows.
+ * Once the picture has formed, the canvas hides and the image itself shows: at rest it costs
+ * nothing. `__progress` is the percent in the corner while it comes.
+ *
+ * `data-state` on the root, written by lib/mosaic-run: `idle` (an empty plate), `loading` (dots),
+ * `showing` (the dots swelling into the picture), `rest` (the image itself). `data-plain` is set
+ * where the image comes with no dots: they cannot be drawn, or `instant` skipped them.
+ */
+
+.pixel-image {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of the image, in px; follows the shared --airflib-radius, so a flow's radius reaches it. */
+  --pixel-image-radius: var(--airflib-radius, 28px);
+
+  /* The block's shape, width over height, before and after the image loads.
+     The `width` and `height` props set it from the image's own size. */
+  --pixel-image-ratio: 4 / 3;
+
+  /* How strongly the dots show before anything of the image is known, 0–1.
+     They are the page's ink (`color`, inherited): black on a light page, white on a dark one. */
+  --pixel-image-shimmer: 0.2;
+
+  /* The plate under the image, before and while it comes.
+     The page's ink, faint, as a plate under a mouse is. Set it to transparent to let what lies
+     behind the block show between the dots. */
+  --pixel-image-plate: color-mix(in srgb, currentcolor 7%, transparent);
+
+  /* Fill of the percent's pill in the corner while it comes.
+     The page's surface, solid: the pill reads as a piece of the page over the dots. */
+  --pixel-image-badge: var(--airflib-surface, #ececec);
+
+  /* Colour of the percent in the corner. */
+  --pixel-image-badge-text: var(--airflib-text, #1d1d1f);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+  --pixel-image-fade: 320ms;
+  --pixel-image-collapse: 400ms;
+
+  /* The component keeps the image a little longer than this (IMAGE_KEPT_MS) before letting it go. */
+  --pixel-image-leave: 700ms;
+
+  position: relative;
+  isolation: isolate;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: var(--pixel-image-ratio);
+  border-radius: var(--pixel-image-radius);
+  background: var(--pixel-image-plate);
+
+  /* A tap is the image's own wave: no grey flash, and no double-tap zoom delaying it. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.pixel-image__image,
+.pixel-image__canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.pixel-image__image {
+  object-fit: cover;
+  opacity: 0;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pixel-image__canvas {
+  pointer-events: none;
+}
+
+/* An empty plate draws nothing; an image taken back fades into it, and so do the dots of one
+   that was still coming: the canvas keeps its last frame while it fades. */
+.pixel-image[data-state="idle"] .pixel-image__canvas {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--pixel-image-leave) ease-in-out,
+    visibility 0s linear var(--pixel-image-leave);
+}
+
+.pixel-image[data-state="idle"] .pixel-image__image {
+  transition: opacity var(--pixel-image-leave) ease-in-out;
+}
+
+/* The percent sits in the corner while it loads, and goes as the picture forms. */
+.pixel-image__progress {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-end: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--pixel-image-badge);
+  color: var(--pixel-image-badge-text);
+  font: 650 13px/1 var(--airflib-font, system-ui);
+  font-variant-numeric: tabular-nums;
+
+  /* Wide enough for 100%, so the pill does not grow as the count climbs. */
+  min-inline-size: 4ch;
+  text-align: center;
+  pointer-events: none;
+  transition:
+    opacity var(--pixel-image-fade) ease-out,
+    scale var(--pixel-image-fade) ease-out;
+}
+
+/* It grows out of a point as the loading starts, the way it goes, played backwards. */
+.pixel-image[data-state="loading"] .pixel-image__progress {
+  animation: pixel-image-badge-in var(--pixel-image-collapse)
+    cubic-bezier(0.25, 0.7, 0.5, 1);
+}
+
+@keyframes pixel-image-badge-in {
+  from {
+    opacity: 0;
+    scale: 0;
+  }
+}
+
+/* Done, it draws into a point at its centre, fading on the way, as Hold to confirm's outline does
+   once confirmed: slow to start, then quick. */
+.pixel-image:is([data-state="showing"], [data-state="rest"]) .pixel-image__progress {
+  opacity: 0;
+  scale: 0;
+  transition:
+    opacity var(--pixel-image-collapse) cubic-bezier(0.5, 0, 0.75, 0.3),
+    scale var(--pixel-image-collapse) cubic-bezier(0.5, 0, 0.75, 0.3);
+}
+
+/* At rest the image itself shows, and the canvas, drawn no more, steps aside. */
+.pixel-image[data-state="rest"] .pixel-image__image {
+  opacity: 1;
+}
+
+.pixel-image[data-state="rest"] .pixel-image__canvas {
+  visibility: hidden;
+}
+
+/* Where the image comes with no dots (no WebGL, an image the page may not read, one that failed,
+   or `instant` and an image already there), it fades in on its own, and whatever the canvas last
+   held is not shown. */
+.pixel-image[data-plain] .pixel-image__image {
+  transition: opacity var(--pixel-image-fade) ease-out;
+}
+
+.pixel-image[data-plain] .pixel-image__canvas {
+  visibility: hidden;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pixel-image {
+    --pixel-image-badge: var(--airflib-surface, #2c2c30);
+    --pixel-image-badge-text: var(--airflib-text, #f5f5f7);
+  }
+}
+
+[data-theme="dark"] .pixel-image {
+  --pixel-image-badge: var(--airflib-surface, #2c2c30);
+  --pixel-image-badge-text: var(--airflib-text, #f5f5f7);
+}
+
+/* With reduced motion the dots do not swell into the picture: the image fades in over them, and
+   they stay under it until it has. */
+@media (prefers-reduced-motion: reduce) {
+  .pixel-image[data-state="rest"] .pixel-image__image {
+    transition: opacity var(--pixel-image-fade) ease-out;
+  }
+
+  .pixel-image[data-state="rest"] .pixel-image__canvas {
+    transition: visibility 0s linear var(--pixel-image-fade);
+  }
+
+  /* With reduced motion the percent only fades. */
+  .pixel-image .pixel-image__progress,
+  .pixel-image:is([data-state="showing"], [data-state="rest"]) .pixel-image__progress {
+    scale: none;
+  }
+
+  .pixel-image[data-state="loading"] .pixel-image__progress {
+    animation-name: pixel-image-badge-fade-in;
+  }
+}
+
+@keyframes pixel-image-badge-fade-in {
+  from {
+    opacity: 0;
+  }
+}

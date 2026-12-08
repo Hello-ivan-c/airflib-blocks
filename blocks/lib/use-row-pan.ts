@@ -3,8 +3,10 @@
  * `pos` is the row position in card units (2.4 = between cards 2 and 3); the component writes
  * it to a CSS variable and the cards place and parallax themselves from it, so a drag never
  * re-renders React. Dragging rubber-bands past the ends and a release snaps to the nearest card,
- * carrying the release speed (one card per swipe). `morphing` is true while the row unfolds or
- * folds, so the component can switch its glide on for exactly that long.
+ * carrying the release speed (one card per swipe); a quick flick turns one card however short it
+ * was. `morphing` is true while the row unfolds or folds, so the component can switch its glide on
+ * for exactly that long: how long is read from the component's own CSS (`durationVar`), never
+ * kept here as a second number.
  * Docs: https://airflib.com/docs/lib#use-row-pan
  */
 "use client";
@@ -17,6 +19,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import {
   animate,
@@ -26,6 +29,7 @@ import {
 } from "motion/react";
 
 import { clamp } from "./card-throw";
+import { cssTime } from "./css-time";
 import { usePointerVelocity } from "./pointer-velocity";
 import { rowStep, type RowGeometry, tappedIndex } from "./row-step";
 import { useMorphing } from "./use-morphing";
@@ -37,9 +41,16 @@ const TAP_MOVE_PX = 6;
 const EDGE_RESISTANCE = 0.35;
 /** The release speed is carried this long to decide where the row lands. */
 const PROJECT_MS = 140;
+/**
+ * A release this fast (px/ms) the way the finger went is a flick: it turns one card, however short
+ * it was. Carried speed alone would let a quick, short flick land back where it began.
+ */
+const FLICK_SPEED = 0.3;
+/** A flick shorter than this (px) is a tap that slid, not a swipe. */
+const FLICK_MIN_PX = 12;
 const SETTLE_SPRING = { type: "spring", stiffness: 340, damping: 34, mass: 0.9 } as const;
-/** A little longer than the slots' 480ms: the unfold and fold are never cut short. */
-const MORPH_MS = 560;
+/** The row counts as gliding this much longer than its CSS does: the unfold and fold are never cut short. */
+const MORPH_MARGIN_MS = 80;
 
 export interface UseRowPanOptions extends RowGeometry {
   /** The row is unfolded: the pan listens, and `morphing` follows each change. */
@@ -52,6 +63,11 @@ export interface UseRowPanOptions extends RowGeometry {
   root: RefObject<HTMLElement | null>;
   /** Name of the CSS custom property the position is written to. */
   posVar: string;
+  /**
+   * Name of the CSS time the row's cards unfold and fold in, on the root or above it: `morphing`
+   * lasts that long and a little over, whatever the page's theme makes it (lib/css-time).
+   */
+  durationVar: string;
   /** Escape was pressed in the open row; without it Escape is left to the page. */
   onClose: (() => void) | undefined;
   /** A press on the open row, before it is known whether it becomes a drag. */
@@ -85,6 +101,7 @@ export function useRowPan({
   gapVar,
   shrinkVar,
   posVar,
+  durationVar,
   onClose,
   onPress,
   onSettle,
@@ -148,8 +165,18 @@ export function useRowPan({
     if (open && drag.current === null) glide();
   }, [open, glide]);
 
-  // True while the row unfolds or folds (lib/use-morphing).
-  const morphing = useMorphing(open, { durationMs: MORPH_MS, reducedMotion, onSettle });
+  // How long the row's CSS glides, asked of the page each time the row starts to unfold or fold:
+  // the stylesheet alone says it, and a theme that lengthens it gets the whole glide.
+  const [glideMs, setGlideMs] = useState(0);
+  useLayoutEffect(() => {
+    setGlideMs(cssTime(root.current, durationVar));
+  }, [open, root, durationVar]);
+  // True while the row unfolds or folds (lib/use-morphing), for that long and a little over.
+  const morphing = useMorphing(open, {
+    durationMs: glideMs + MORPH_MARGIN_MS,
+    reducedMotion,
+    onSettle,
+  });
 
   // Folded, the position follows the card again. While folding it is left alone: the row goes
   // where it is instead of rewinding to the first card.
@@ -190,9 +217,17 @@ export function useRowPan({
     }
     release(event);
     const tapped = !cancelled && Math.abs(event.clientX - current.startX) < TAP_MOVE_PX;
-    const carried = pos.get() - (velocity.current.x * PROJECT_MS) / current.step;
+    const travel = event.clientX - current.startX;
+    const speed = velocity.current.x;
+    const flung =
+      Math.abs(travel) > FLICK_MIN_PX &&
+      Math.abs(speed) > FLICK_SPEED &&
+      Math.sign(speed) === Math.sign(travel);
+    const carried = pos.get() - (speed * PROJECT_MS) / current.step;
     // One swipe moves at most one card, however hard it is flicked.
-    const flick = clamp(Math.round(carried), current.from - 1, current.from + 1);
+    const flick = flung
+      ? current.from - Math.sign(travel)
+      : clamp(Math.round(carried), current.from - 1, current.from + 1);
     const aimed =
       tapped && root.current
         ? tappedIndex(root.current, event.clientX, index, current.step)

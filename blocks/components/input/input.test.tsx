@@ -3,6 +3,7 @@ import { act, createEvent, fireEvent, render, screen } from "@testing-library/re
 import { createRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SoundContext } from "../../lib/use-sound";
 import { Input } from "./input";
 import type { PhoneValueDetails } from "./input.types";
 
@@ -877,5 +878,85 @@ describe("Input", () => {
       const { container } = render(<Input type="tel" error="Enter the whole number" />);
       await expectNoA11yViolations(container);
     });
+  });
+});
+
+describe("Input sounds", () => {
+  const press = (target: Element) => {
+    fireEvent.pointerDown(target, { button: 0, isPrimary: true });
+  };
+
+  it("sounds the tap that takes the field once, and its clear button with the cancel tick", () => {
+    const player = { play: vi.fn(), warm: vi.fn() };
+    render(
+      <SoundContext.Provider value={player}>
+        <Input label="Name" clearable defaultValue="Ada" />
+      </SoundContext.Provider>,
+    );
+    const field = screen.getByRole("textbox");
+    press(field);
+    expect(player.play).toHaveBeenLastCalledWith("switch", { on: true });
+    act(() => {
+      field.focus();
+    });
+    player.play.mockClear();
+    // Taps that only move the caret are quiet.
+    press(field);
+    expect(player.play).not.toHaveBeenCalled();
+    // The cross sounds its own tick, not the field's.
+    press(screen.getByRole("button", { name: "Clear" }));
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(player.play.mock.calls[0]?.[0]).toBe("tap-cancel");
+  });
+
+  it("plays the same click for a phone's country, on its press and on a pick", () => {
+    const player = { play: vi.fn(), warm: vi.fn() };
+    render(
+      <SoundContext.Provider value={player}>
+        <Input type="tel" />
+      </SoundContext.Provider>,
+    );
+    const country = screen.getByRole("combobox", { name: "Country" });
+    press(country);
+    // The press is the country's own: the field's tap does not sound over it.
+    expect(player.play.mock.calls).toEqual([["switch", { on: true }]]);
+    fireEvent.change(country, { target: { value: "PT" } });
+    expect(player.play.mock.calls).toEqual([
+      ["switch", { on: true }],
+      ["switch", { on: true }],
+    ]);
+  });
+
+  it("tells the eye's switch which way it goes: on to show the password, off to hide it", () => {
+    const player = { play: vi.fn(), warm: vi.fn() };
+    render(
+      <SoundContext.Provider value={player}>
+        <Input type="password" defaultValue="secret-words" />
+      </SoundContext.Provider>,
+    );
+    press(screen.getByRole("button", { name: "Show password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }), { detail: 1 });
+    press(screen.getByRole("button", { name: "Hide password" }));
+    expect(player.play.mock.calls).toEqual([
+      ["switch", { on: true }],
+      ["switch", { on: false }],
+    ]);
+  });
+
+  it("is quiet with sound off, and on a disabled field", () => {
+    const player = { play: vi.fn(), warm: vi.fn() };
+    const { rerender } = render(
+      <SoundContext.Provider value={player}>
+        <Input label="Name" sound={false} />
+      </SoundContext.Provider>,
+    );
+    press(screen.getByRole("textbox"));
+    rerender(
+      <SoundContext.Provider value={player}>
+        <Input label="Name" disabled />
+      </SoundContext.Provider>,
+    );
+    press(screen.getByRole("textbox"));
+    expect(player.play).not.toHaveBeenCalled();
   });
 });

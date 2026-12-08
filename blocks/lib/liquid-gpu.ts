@@ -2,12 +2,14 @@
  * createGlassPainter: all of the glass that the page itself does not draw, drawn by the graphics
  * card in one pass. A shader takes the panes (where, how round, how stretched, how pressed) and
  * works out, per pixel, the joined shape, its antialiased edge, the lens, the rim light and the tint,
- * and, where a pane lies over an image, a video or a canvas, the bent copy of it with its rainbow.
+ * and, where a pane lies over an image, a video or a canvas, the bent copy of it with its rainbow;
+ * a pane filled with a picture of its own shows it, blended with its neighbours' where they meet.
  * Each frame the processor only hands over a few numbers per pane, so it holds 120 frames a second.
  * Docs: https://airflib.com/docs/lib#liquid-gpu
  */
 import type { Rgba } from "./css-color";
 import { createFrost, type Frost } from "./liquid-frost";
+import type { ImageAtlas } from "./liquid-images";
 import { compileProgram, VERTEX } from "./gl-program";
 import { FRAGMENT, MAX_PANES } from "./liquid-shader";
 import type { GlassPane } from "./liquid-shape";
@@ -39,10 +41,17 @@ export interface GlassScene {
   rim: number;
   /** 0–1: how far the glass reads as a dip (frosted), lit from the far edge, rather than as a lens. */
   recess: number;
+  /** 0–1: how far the material is solid, filled by the page: only the panes' pictures are drawn. */
+  solid: number;
+  /** The panes' own pictures (lib/liquid-images), in the order of `panes`. */
+  images?: ImageAtlas | undefined;
+  /** How far the pictures blur where they meet, in px. */
+  blend?: number | undefined;
 }
 
 export interface GlassPainter {
-  draw: (scene: GlassScene) => void;
+  /** Draws the scene; false if its pictures could not be read (another site's, served without CORS). */
+  draw: (scene: GlassScene) => boolean;
   dispose: () => void;
 }
 
@@ -52,6 +61,9 @@ const MIN_SIGMA = 0.5;
 const BYTE = 255;
 const RECT_PARTS = 4;
 const DIR_PARTS = 2;
+/** The medium is read from the first texture unit, the panes' pictures from the second. */
+const MEDIUM_UNIT = 0;
+const IMAGES_UNIT = 1;
 
 /** A painter on `canvas`, or undefined where WebGL is missing or switched off. */
 export function createGlassPainter(canvas: HTMLCanvasElement): GlassPainter | undefined {
@@ -71,20 +83,15 @@ export function createGlassPainter(canvas: HTMLCanvasElement): GlassPainter | un
   const corner = gl.getAttribLocation(program, "aCorner");
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  const mediumTexture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, mediumTexture);
-  for (const [name, value] of [
-    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-    [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-    [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-    [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-  ] as const) {
-    gl.texParameteri(gl.TEXTURE_2D, name, value);
-  }
+  const mediumTexture = createTexture(gl);
+  const imagesTexture = createTexture(gl);
   const at = (name: string) => gl.getUniformLocation(program, name);
   const rects = new Float32Array(MAX_PANES * RECT_PARTS);
   const shapes = new Float32Array(MAX_PANES * RECT_PARTS);
   const dirs = new Float32Array(MAX_PANES * DIR_PARTS);
+  const cells = new Float32Array(MAX_PANES * RECT_PARTS);
+  const aspects = new Float32Array(MAX_PANES);
+  let uploadedImages: ImageAtlas | undefined;
   let uploaded: MirrorSource | undefined;
   let frost: Frost | undefined;
   let frosted = "";
@@ -112,6 +119,8 @@ export function createGlassPainter(canvas: HTMLCanvasElement): GlassPainter | un
           index * RECT_PARTS,
         );
         dirs.set([pane.stretch?.x ?? 1, pane.stretch?.y ?? 0], index * DIR_PARTS);
+        cells.set(scene.images?.cells[index] ?? [0, 0, 0, 0], index * RECT_PARTS);
+        aspects[index] = scene.images?.aspects[index] ?? 1;
       }
       gl.uniform2f(at("uSheet"), scene.width, scene.height);
       gl.uniform1f(at("uDensity"), scene.density);
@@ -136,26 +145,52 @@ export function createGlassPainter(canvas: HTMLCanvasElement): GlassPainter | un
       );
       gl.uniform1f(at("uRim"), scene.rim);
       gl.uniform1f(at("uRecess"), scene.recess);
+      gl.uniform1f(at("uSolid"), scene.solid);
+      gl.uniform1f(at("uBlend"), scene.blend ?? 0);
       gl.uniform1i(at("uHasMedium"), uploadMedium(scene) ? 1 : 0);
+      const pictures = uploadImages(scene.images);
+      gl.uniform1i(at("uHasImages"), pictures ? 1 : 0);
       gl.viewport(0, 0, width, height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS);
+      return pictures || !scene.images;
     },
     dispose() {
       gl.deleteTexture(mediumTexture);
+      gl.deleteTexture(imagesTexture);
       frost?.dispose();
       gl.deleteBuffer(corners);
       gl.deleteProgram(program);
     },
   };
 
+  /** Sends the panes' pictures (once for each atlas) and where each lies in it. */
+  function uploadImages(atlas: ImageAtlas | undefined): boolean {
+    if (!gl || !atlas) return false;
+    gl.activeTexture(gl.TEXTURE0 + IMAGES_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, imagesTexture);
+    if (uploadedImages !== atlas) {
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas.canvas);
+      } catch {
+        uploadedImages = undefined;
+        return false;
+      }
+      uploadedImages = atlas;
+    }
+    gl.uniform1i(at("uImages"), IMAGES_UNIT);
+    gl.uniform4fv(at("uImageCell"), cells);
+    gl.uniform1fv(at("uImageAspect"), aspects);
+    return true;
+  }
+
   /** Sends the medium under the glass (once for each picture) and where it lies. */
   function uploadMedium(scene: GlassScene): boolean {
     const medium = scene.medium;
     const size = medium ? intrinsicSize(medium.source) : undefined;
     if (!gl || !medium || !size) return false;
-    gl.activeTexture(gl.TEXTURE0);
+    gl.activeTexture(gl.TEXTURE0 + MEDIUM_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, mediumTexture);
     if (uploaded !== medium.source) {
       try {
@@ -192,9 +227,9 @@ export function createGlassPainter(canvas: HTMLCanvasElement): GlassPainter | un
       }
       texture = frostedTexture ?? mediumTexture;
     }
-    gl.activeTexture(gl.TEXTURE0);
+    gl.activeTexture(gl.TEXTURE0 + MEDIUM_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.uniform1i(at("uMedium"), 0);
+    gl.uniform1i(at("uMedium"), MEDIUM_UNIT);
     gl.uniform2f(at("uGlassOrigin"), scene.glassRect.left, scene.glassRect.top);
     gl.uniform1f(at("uZoom"), scene.zoom);
     gl.uniform2f(at("uFitOrigin"), fit.left, fit.top);
@@ -202,4 +237,19 @@ export function createGlassPainter(canvas: HTMLCanvasElement): GlassPainter | un
     gl.uniform2f(at("uMediumSize"), size.width, size.height);
     return true;
   }
+}
+
+/** A texture that is read smoothly and never repeats past its edges. */
+function createTexture(gl: WebGLRenderingContext): WebGLTexture {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  for (const [name, value] of [
+    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+    [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+  ] as const) {
+    gl.texParameteri(gl.TEXTURE_2D, name, value);
+  }
+  return texture;
 }

@@ -17,7 +17,7 @@ export interface AuthLabels {
   phone: string;
   useEmail: string;
   usePhone: string;
-  /** Under the field when the email or the phone number is not whole. */
+  /** Under the field when the email or the phone number is not whole; "" only marks the field. */
   invalidEmail: string;
   invalidPhone: string;
   /** The line between the provider buttons and the field. */

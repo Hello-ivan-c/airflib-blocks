@@ -1,14 +1,14 @@
 /*
  * Locate button. A row: the icon on a tile, a title and a note under it. The icon is the locate
  * glyph (lib/locate-glyph), moved by `data-phase` on the glyph: it rocks like a balance while
- * looking, swings down and turns into a pin once found, then drops back into the arrow. Paint is locked by
- * `data-tone`, not the page theme.
+ * looking, swings down and turns into a pin once found, then drops back into the arrow, and the
+ * tile gives under it as it moves. Paint is locked by `data-tone`, not the page theme.
  */
 
 .locate-button {
   /* ── Tokens: what a customer sets, through the block's style ── */
 
-  /* Corner of the icon tile, in px; the radius prop sets it too (a flow's radius does not reach it).
+  /* Corner of the icon tile, in px; the radius prop sets it too.
      The tile's own corner, like the tiles of the place rows it sits among: a flow's radius (made for
      its cards and sheets) does not reach it. */
   --locate-button-radius: 12px;
@@ -118,7 +118,10 @@
   border-radius: var(--locate-button-radius);
 }
 
-/* The tile itself, on a layer of its own, so it can give without moving the glyph on it. */
+/* The tile itself, on a layer of its own: the glyph's physics (lib/locate-glyph) turns it and
+   presses it, through the two numbers it writes on the mark. Pressed, it is flatter by the squash
+   and wider by a little over half of it, as a soft body gives; let go, it springs past its size
+   the other way. */
 .locate-button__mark::before {
   position: absolute;
   z-index: -1;
@@ -126,39 +129,9 @@
   border-radius: inherit;
   background: var(--locate-button-tile);
   content: "";
-}
-
-/* Found: the tile is glad. A small hop, quick up and over by 156ms (locate-button.tsx's HOP_TOP_MS), so the
-   arrow falls into the pin as the tile comes down; the tile lands a touch below its size with it
-   and settles, from its middle. */
-.locate-button[data-phase="found"] .locate-button__mark::before {
-  animation: locate-button-glad 520ms linear both;
-}
-
-@keyframes locate-button-glad {
-  0% {
-    scale: 1;
-    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
-  }
-
-  30% {
-    scale: 1.08;
-    animation-timing-function: cubic-bezier(0.55, 0, 0.75, 0.5);
-  }
-
-  56% {
-    scale: 0.96;
-    animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1);
-  }
-
-  80% {
-    scale: 1.01;
-    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
-  }
-
-  100% {
-    scale: 1;
-  }
+  rotate: calc(var(--locate-button-tile-turn, 0) * 1deg);
+  scale: calc(1 + var(--locate-button-tile-squash, 0) * 0.6)
+    calc(1 - var(--locate-button-tile-squash, 0));
 }
 
 .locate-button__icon {
@@ -232,23 +205,24 @@
 }
 
 /* While it looks, the line's dots run in one after another, as progress: none, one, two, three, and
-   again. Each keeps its room, so the words never move; the line rolling away keeps all three. */
+   again, once to each swing of the arrow (lib/locate-glyph's SWING_PERIOD_S), so the two keep time.
+   Each keeps its room, so the words never move; the line rolling away keeps all three. */
 .locate-button[data-phase="locating"]
   .locate-button__note-line:not([data-roll="out"])
   .locate-button__note-dot[data-dot="1"] {
-  animation: locate-button-dot-1 1500ms linear infinite both;
+  animation: locate-button-dot-1 1800ms linear infinite both;
 }
 
 .locate-button[data-phase="locating"]
   .locate-button__note-line:not([data-roll="out"])
   .locate-button__note-dot[data-dot="2"] {
-  animation: locate-button-dot-2 1500ms linear infinite both;
+  animation: locate-button-dot-2 1800ms linear infinite both;
 }
 
 .locate-button[data-phase="locating"]
   .locate-button__note-line:not([data-roll="out"])
   .locate-button__note-dot[data-dot="3"] {
-  animation: locate-button-dot-3 1500ms linear infinite both;
+  animation: locate-button-dot-3 1800ms linear infinite both;
 }
 
 @keyframes locate-button-dot-1 {
@@ -319,8 +293,7 @@
     transition: none;
   }
 
-  .locate-button__note-line[data-roll],
-  .locate-button[data-phase="found"] .locate-button__mark::before {
+  .locate-button__note-line[data-roll] {
     animation: none;
   }
 

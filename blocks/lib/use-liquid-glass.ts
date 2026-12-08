@@ -5,6 +5,8 @@
  * (lib/liquid-gpu), which draws the edge, the lens, the rim, the tint and, where the browser cannot
  * bend the page, the bent picture of it (lib/liquid-page). Where the browser can bend the page
  * itself (Chromium), the lens for its filter is drawn too (lib/liquid-field, lib/liquid-lens).
+ * Panes filled with pictures hand them over in one atlas (lib/liquid-images); where they cannot be
+ * drawn, the sheet's `data-images` says `plain` and each shows as its pane's background.
  * Docs: https://airflib.com/docs/lib#use-liquid-glass
  */
 "use client";
@@ -14,14 +16,15 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
   useSyncExternalStore,
 } from "react";
 
 import { bendDepth, glassMaps } from "./liquid-field";
+import { lensBleed } from "./liquid-filter";
 import { createGlassPainter, type GlassPainter } from "./liquid-gpu";
 import { parseColor } from "./css-color";
 import type { LiquidGlassOptions, LiquidGlassParts } from "./liquid-glass-options";
+import { createImageAtlas, type ImageAtlas, paneImage } from "./liquid-images";
 import { createLensFeed } from "./liquid-lens";
 import { fadeBends } from "./liquid-live";
 import { mapScale, paneIn } from "./liquid-measure";
@@ -50,14 +53,15 @@ export function useLiquidGlass(
 ) {
   // The tier stays put whatever the material, so one material turns into another with no jump.
   const tier: GlassTier = useSyncExternalStore(subscribeNever, glassTier, () => "frost");
-  const [size, setSize] = useState({ width: 0, height: 0 });
   // Frosted glass is a dip in the page; Glass stands proud of it.
   const recess = useEased(options.material === "frosted" ? 1 : 0, RECESS_MS);
+  // Solid is the page's fill: the canvas then draws only the panes' pictures over it.
+  const solid = useEased(options.material === "solid" ? 1 : 0, RECESS_MS);
   const still = useReducedMotion();
   // The loop reads the newest props without restarting.
-  const latest = useRef({ options, panesOf, tier, recess, still });
+  const latest = useRef({ options, panesOf, tier, recess, solid, still });
   useLayoutEffect(() => {
-    latest.current = { options, panesOf, tier, recess, still };
+    latest.current = { options, panesOf, tier, recess, solid, still };
   });
 
   useEffect(() => {
@@ -75,6 +79,12 @@ export function useLiquidGlass(
     let bends: number[] = [];
     // The picture last drawn: a new one draws again though nothing else changed.
     let drawnSource: object | undefined;
+    // A picture arriving draws again, though nothing else changed.
+    let drawnImages: ImageAtlas | undefined;
+    let pictures = "";
+    const atlas = createImageAtlas(() => {
+      painted = "";
+    });
     const wobble = createWobble();
     const lens = createLensFeed(surfaceRef, lensRef);
     // The pane under a finger or a held button swells (lib/liquid-motion).
@@ -90,6 +100,7 @@ export function useLiquidGlass(
         panesOf: panes,
         tier: level,
         recess,
+        solid,
         still,
       } = latest.current;
       const box = sheet.getBoundingClientRect();
@@ -108,6 +119,10 @@ export function useLiquidGlass(
         still ? 0 : current.elasticity,
         presses.pressed,
       ).panes;
+      const sources = elements.map(paneImage);
+      // Every pane filled with a picture covers the page under it: nothing of the page is bent,
+      // so neither the lens nor a picture of the page is made (each a frame behind as panes move).
+      const covered = sources.length > 0 && sources.every(Boolean);
 
       const shapeKey = JSON.stringify([
         shapes,
@@ -116,15 +131,21 @@ export function useLiquidGlass(
         current.merge,
         current.depth,
         level,
+        covered,
+        level === "lens" ? lensBleed(current) : 0,
       ]);
       if (shapeKey !== shaped) {
         shaped = shapeKey;
-        if (level === "lens") {
+        if (covered) {
+          lens.stop();
+          surfaceRef.current?.removeAttribute("data-ready");
+        } else if (level === "lens") {
           // Chromium bends the page itself: its filter needs the lens as a picture.
           const scale = mapScale(width, height);
           const depth = bendDepth(shapes, current.depth);
           lens.show(
             glassMaps(shapes, { width, height, scale, merge: current.merge, depth }),
+            lensBleed(current),
           );
         } else {
           const clip = sheetClip(shapes, {
@@ -137,14 +158,11 @@ export function useLiquidGlass(
           surfaceRef.current?.style.setProperty("clip-path", clip);
           surfaceRef.current?.setAttribute("data-ready", "");
         }
-        setSize((was) =>
-          was.width === width && was.height === height ? was : { width, height },
-        );
       }
 
-      if (level === "lens") lens.sync();
+      if (level === "lens" && !covered) lens.sync();
       // Elsewhere glass bends a picture of the page, live frost over what lives on its own.
-      if (level !== "lens" && current.material === "glass") {
+      if (level !== "lens" && current.material === "glass" && !covered) {
         page ??= createPageSource(sheet);
         behind = page.look(elements, count++ % LOOK_EVERY === 0);
       } else {
@@ -158,7 +176,11 @@ export function useLiquidGlass(
       const canvas = paintRef.current;
       if (!canvas) return;
       painter ??= createGlassPainter(canvas);
-      if (!painter) return;
+      const images = sources.some(Boolean) ? atlas.atlasFor(sources) : undefined;
+      if (!painter || images === "failed") {
+        showPictures(sources.some(Boolean) ? "plain" : undefined);
+        return;
+      }
       const look = getComputedStyle(sheet);
       const tint = look.getPropertyValue(`--${prefix}-tint`);
       const rim = look.getPropertyValue(`--${prefix}-rim`);
@@ -176,10 +198,17 @@ export function useLiquidGlass(
         recess,
         current,
       ]);
-      if (paintKey === painted && medium?.source === drawnSource) return;
+      if (
+        paintKey === painted &&
+        medium?.source === drawnSource &&
+        images === drawnImages
+      ) {
+        return;
+      }
       painted = paintKey;
       drawnSource = medium?.source;
-      painter.draw({
+      drawnImages = images;
+      const drawn = painter.draw({
         panes: shapes,
         bends,
         medium,
@@ -194,8 +223,20 @@ export function useLiquidGlass(
         outline: parseColor(outline),
         rim: Number.parseFloat(rim) || 0,
         recess,
+        solid,
+        images,
       });
+      showPictures(sources.some(Boolean) ? (drawn ? "drawn" : "plain") : undefined);
     };
+
+    /** Tells the stylesheet whether the panes' pictures are drawn as glass or shown plainly. */
+    function showPictures(state: "drawn" | "plain" | undefined) {
+      const next = state ?? "";
+      if (next === pictures || !sheet) return;
+      pictures = next;
+      if (state) sheet.setAttribute("data-images", state);
+      else sheet.removeAttribute("data-images");
+    }
 
     // Off screen it rests; where the observer is missing (an old browser, a test), it never rests.
     const seen =
@@ -213,8 +254,9 @@ export function useLiquidGlass(
       presses.stop();
       page?.stop();
       painter?.dispose();
+      atlas.dispose();
     };
   }, [prefix, sheetRef, surfaceRef, lensRef, paintRef]);
 
-  return { tier, size };
+  return { tier };
 }

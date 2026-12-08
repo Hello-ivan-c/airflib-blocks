@@ -1,5 +1,5 @@
 /*
- * Agent emotions. The root is a square with no background. `__body` is the body, a little larger
+ * Bot emotions and avatar. The root is a square with no background. `__body` is the body, a little larger
  * than the square: the component draws a drop of glass with fog inside on a canvas in it (`__fog`),
  * and until then, or without WebGL, it is a plain soft disc. `__face` is the face drawn over it,
  * an SVG whose shapes the component redraws each frame. Each part has its own class and colour
@@ -69,7 +69,8 @@
   position: absolute;
 
   /* A little larger than the square, so a hopping body has room: `--agent-emotions-span` is how
-     many squares wide it is, set by the component from the fog's own span (FOG_SPAN). */
+     many squares wide it is, set by the component from the fog's own span (FOG_SPAN) and the
+     body's size (bodySize). */
   inset: calc((1 - var(--agent-emotions-span)) * 50%);
   inline-size: calc(var(--agent-emotions-span) * 100%);
   block-size: calc(var(--agent-emotions-span) * 100%);

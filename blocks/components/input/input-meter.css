@@ -1,0 +1,220 @@
+/*
+ * Input's strength meter (parts/meter, parts/meter-line), on a new password: a bar in the outline's
+ * bottom line, and its word in the line under the field. A section of input.css, which holds the tokens.
+ */
+
+/* Registered, so a change of how far it is filled eases, and every segment follows it frame by frame. */
+@property --input-meter-fill {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/*
+ * The bar lies in the outline's bottom line, as the risen label lies in its top line: the line parts
+ * for it, with the same room either side, and ends round there. The line never parts on the
+ * corner's curve: it runs on until it is straight (or to where the text starts, if that is further
+ * in), and the bar begins one room after it. As thick as the line.
+ */
+.input[data-edge] {
+  --input-meter-gap: max(
+    calc(var(--input-inset) - var(--input-notch-room)),
+    var(--input-radius)
+  );
+  --input-meter-inset: calc(var(--input-meter-gap) + var(--input-notch-room));
+}
+
+/* Two layers that never meet on the line: above it, all of the box; at the foot, the line's two
+   ends only. Cutting the gap out of a whole box instead (exclude) leaves a hairline wherever the
+   line's edge falls between pixels, as both layers half-cover that pixel. The foot layer is 2px
+   taller than the line, so where the layers meet nothing is drawn. */
+.input[data-edge] .input__outline {
+  --input-meter-foot: calc(var(--input-edge) + 2px);
+
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--input-meter-foot)) no-repeat,
+    linear-gradient(
+        to right,
+        #000 var(--input-meter-gap),
+        transparent 0 calc(100% - var(--input-meter-gap)),
+        #000 0
+      )
+      bottom / 100% var(--input-meter-foot) no-repeat;
+}
+
+/* At rest the bar is the line itself: four pieces closed up, in the line's ink, filling its gap.
+   Focused or holding a password, the line steps back and the pieces part into islands, each taking
+   the track's colour, as the label rises out of the top line. */
+.input-meter {
+  /* The ink of the line it lies in: at rest, focused or wrong. */
+  --input-meter-line: var(--input-line);
+  --input-meter-part: 320ms var(--input-ease);
+
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: var(--input-meter-gap);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  block-size: var(--input-ring);
+  pointer-events: none;
+  transition:
+    --input-meter-fill var(--input-meter-grow) var(--input-ease),
+    inset-inline var(--input-meter-part),
+    gap var(--input-meter-part);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter {
+  inset-inline: var(--input-meter-inset);
+  gap: 4px;
+}
+
+.input[data-focused] .input-meter {
+  --input-meter-line: var(--input-text);
+}
+
+.input[data-invalid] .input-meter {
+  --input-meter-line: var(--input-error);
+}
+
+/* The line's two round ends, on either side of its gap: half a disc each, reaching into the gap
+   only, so nothing is drawn twice over a see-through line. Only once the line has parted. */
+.input-meter::before,
+.input-meter::after {
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: calc(var(--input-ring) / 2);
+  block-size: var(--input-ring);
+  background: var(--input-meter-line);
+  content: "";
+  opacity: 0;
+  transition:
+    background-color var(--input-duration) var(--input-ease),
+    opacity var(--input-meter-part);
+}
+
+.input-meter::before {
+  inset-inline-start: calc(-1 * var(--input-notch-room));
+  border-start-end-radius: var(--input-ring);
+  border-end-end-radius: var(--input-ring);
+}
+
+.input-meter::after {
+  inset-inline-end: calc(-1 * var(--input-notch-room));
+  border-start-start-radius: var(--input-ring);
+  border-end-start-radius: var(--input-ring);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter::before,
+.input:is([data-focused], [data-filled]) .input-meter::after {
+  opacity: 1;
+}
+
+:is(.input-meter, .input-meter__line)[data-score="2"] {
+  --input-meter: var(--input-fair);
+}
+
+:is(.input-meter, .input-meter__line)[data-score="3"] {
+  --input-meter: var(--input-good);
+}
+
+:is(.input-meter, .input-meter__line)[data-score="4"] {
+  --input-meter: var(--input-strong);
+}
+
+/* One bar in four pieces: rounded only at its two far ends, square where the pieces part. */
+.input-meter__segment {
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--input-meter-line);
+  transition:
+    background-color var(--input-meter-part),
+    border-radius var(--input-meter-part);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter__segment {
+  background: var(--input-track);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter__segment:first-child {
+  border-start-start-radius: var(--input-ring);
+  border-end-start-radius: var(--input-ring);
+}
+
+.input:is([data-focused], [data-filled]) .input-meter__segment:last-child {
+  border-start-end-radius: var(--input-ring);
+  border-end-end-radius: var(--input-ring);
+}
+
+/* Each piece fills with its share of the whole: the next begins once the one before is full. Its
+   moving end is rounded as the bar's far ends are, and square again once the piece is full. */
+.input-meter__segment::before {
+  --input-meter-share: clamp(0, var(--input-meter-fill) - var(--input-meter-segment), 1);
+
+  display: block;
+  inline-size: calc(var(--input-meter-share) * 100%);
+  block-size: 100%;
+  border-start-end-radius: clamp(
+    0px,
+    (1 - var(--input-meter-share)) * 1000px,
+    var(--input-ring)
+  );
+  border-end-end-radius: clamp(
+    0px,
+    (1 - var(--input-meter-share)) * 1000px,
+    var(--input-ring)
+  );
+  background: var(--input-meter);
+  content: "";
+  transition: background-color var(--input-duration) var(--input-ease);
+}
+
+/* The hint line, when it gives the strength: one line, never wrapped. The rules are worded to fit
+   beside the verdict; a longer one of your own fades out at the field's edge (the fade is the
+   line's last 20px, so words that fit are untouched). The spaces between its parts are for screen
+   readers; on screen the gap spaces them. */
+.input-meter__line {
+  --input-meter-blur-room: 6px;
+
+  display: flex;
+  gap: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 20px - var(--input-meter-blur-room)),
+    transparent calc(100% - var(--input-meter-blur-room))
+  );
+
+  /* Room past the words at both ends, so a line fading through a blur is not cut at the edge. */
+  margin-inline: calc(-1 * var(--input-meter-blur-room));
+  padding-inline: var(--input-meter-blur-room);
+}
+
+.input-meter__line:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    #000 calc(100% - 20px - var(--input-meter-blur-room)),
+    transparent calc(100% - var(--input-meter-blur-room))
+  );
+}
+
+.input-meter__word {
+  flex: none;
+  color: var(--input-meter);
+  font-weight: 600;
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input-meter__rule {
+  color: var(--input-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input-meter,
+  .input-meter__segment,
+  .input-meter__segment::before,
+  .input-meter__word {
+    transition: none;
+  }
+}

@@ -1,5 +1,5 @@
 /**
- * The public types of Agent emotions: its props, the names `emotion` takes, a pose of your own and
+ * The public types of Bot emotions and avatar: its props, the names `emotion` takes, a pose of your own and
  * the parts you can redraw.
  * Docs: https://airflib.com/components/agent-emotions
  */
@@ -31,6 +31,16 @@ export interface AgentEmotionsProps extends ComponentPropsWithRef<"div"> {
   brows?: boolean;
   /** Whether the mouth is drawn, and the tongue in it or stuck out of it. @default true */
   mouth?: boolean;
+  /**
+   * How large the body is, 0–100: 50 as designed, 0 half of that, 100 half as large again. The face
+   * stays its own size on it (`faceSize`). Means nothing without `body`. @default 50
+   */
+  bodySize?: number;
+  /**
+   * How large the face is, its eyes, brows and mouth together, 0–100: 50 as designed, 0 half of
+   * that, 100 half as large again, whatever the body's size. @default 50
+   */
+  faceSize?: number;
   /**
    * Your own drawing of any part: `eye`, `brow`, `mouth`, `tongue`, `lick` (the tongue stuck out)
    * or `tear`, each a function from the pose at this moment to that part's shape (`FaceParts`,

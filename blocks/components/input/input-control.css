@@ -1,0 +1,146 @@
+/*
+ * Input's control: the slot and the browser's own input in it, its fade at the edges, autofill,
+ * and placeholder. A section of input.css, which holds the tokens.
+ */
+
+.input__slot {
+  position: relative;
+  display: flex;
+  transition: --input-dial-width var(--input-duration) var(--input-ease);
+  flex: 1;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+
+.input__control {
+  box-sizing: border-box;
+
+  /* Room before the text that the text does not move for: none, but while a password's
+     characters blur (see `--input-reveal-room`). */
+  --input-control-room: 0px;
+
+  inline-size: calc(100% + var(--input-control-room));
+  block-size: 100%;
+  margin: 0;
+  margin-inline-start: calc(var(--input-control-room) * -1);
+  padding: 0 0 calc(var(--input-text-lift) * 2);
+
+  /* A phone number's text starts after its code, with a space's room (parts/dial gives the width). */
+  padding-inline-start: calc(
+    var(--input-dial-on, 0) * (var(--input-dial-width, 0px) + 0.3em) +
+      var(--input-control-room)
+  );
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--input-text);
+  font: inherit;
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  letter-spacing: -0.022em;
+  caret-color: var(--input-text);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+
+  /* After the cross's wipe the caret comes back softly, not in one blink. */
+  transition:
+    caret-color var(--input-duration) var(--input-ease),
+    --input-fade-start var(--input-more-fade),
+    --input-fade-end var(--input-more-fade);
+}
+
+/*
+ * Text longer than the field fades out at the edge it runs on past (input.tsx, `useEdgeFade`):
+ * by a mask, never by a colour painted over it, so it fades into whatever is behind the field.
+ */
+@property --input-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --input-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.input__control[data-more-start] {
+  --input-fade-start: 20px;
+}
+
+.input__control[data-more-end] {
+  --input-fade-end: 20px;
+}
+
+.input__control:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    transparent,
+    #000 var(--input-fade-start),
+    #000 calc(100% - var(--input-fade-end)),
+    transparent
+  );
+}
+
+/*
+ * A browser's autofill paints its own tint over the input's box, square and past the outline. It is
+ * held off (its background is given a transition too long to ever land), and the field takes a soft tint of its own instead,
+ * inside the outline and rounded with it, while the browser offers or has filled a value.
+ */
+.input__control:autofill {
+  /* The browser's own fill is drawn only under the letters, which paint over it: never a square of
+     its colour, not even once the field is left and the browser paints it again. */
+  background-clip: text;
+  -webkit-text-fill-color: var(--input-text);
+  caret-color: var(--input-text);
+  transition: background-color 600000s;
+}
+
+/* Chrome draws a value it offers in its own face and size, off the line our text sits on: drawn
+   through the first line, the offer takes the field's own type. */
+.input__control:autofill::first-line {
+  font-family: inherit;
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  letter-spacing: -0.022em;
+}
+
+.input:has(.input__control:autofill) .input__box {
+  background: color-mix(in srgb, var(--input-text) 7%, transparent);
+}
+
+.input__control::placeholder {
+  color: var(--input-placeholder);
+  opacity: 1;
+
+  /* It comes in softly as the label rises: a phone number's grouping fades up with its code. */
+  transition: color var(--input-duration) var(--input-ease);
+}
+
+.input__control:disabled {
+  cursor: not-allowed;
+}
+
+/* The browser's own clear and spin buttons give way to the field's. */
+.input__control::-webkit-search-cancel-button,
+.input__control::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+/* A phone number's digits keep their places as it is shaped. */
+.input[data-type="tel"] .input__control {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input__slot {
+    transition: none;
+  }
+}

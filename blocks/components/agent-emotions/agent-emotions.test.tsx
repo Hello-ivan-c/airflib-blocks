@@ -413,4 +413,25 @@ describe("AgentEmotions", () => {
 
     await expectNoA11yViolations(container);
   });
+
+  it("sizes the body around the face, and the face on its own", () => {
+    const { container } = render(<AgentEmotions bodySize={100} faceSize={100} />);
+    const bodyBox = container.querySelector<HTMLElement>(".agent-emotions__body");
+    const bodyScale = container.querySelector(".agent-emotions__face > g");
+    const featureScale = container.querySelector('[data-part="bodyAt"] > g');
+
+    // 1.5 times the fog's span of 1.3 squares; the features 1.5 in all, so 1 inside the body's 1.5.
+    expect(Number(bodyBox?.style.getPropertyValue("--agent-emotions-span"))).toBeCloseTo(
+      1.95,
+    );
+    expect(bodyScale?.getAttribute("transform")).toContain("scale(1.5)");
+    expect(featureScale?.getAttribute("transform")).toContain("scale(1)");
+  });
+
+  it("keeps the face's own size with no body to size", () => {
+    const { container } = render(<AgentEmotions body={false} bodySize={100} />);
+    const bodyScale = container.querySelector(".agent-emotions__face > g");
+
+    expect(bodyScale?.getAttribute("transform")).toContain("scale(1)");
+  });
 });

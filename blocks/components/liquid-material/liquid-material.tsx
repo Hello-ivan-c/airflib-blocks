@@ -19,7 +19,15 @@ import {
 
 import type { CSSVariables } from "../../lib/css-variables";
 import { lensBleed, LiquidFilter } from "../../lib/liquid-filter";
-import { depthShare, frostPx, PERCENT } from "../../lib/liquid-scale";
+import {
+  depthShare,
+  elasticityShare,
+  frostPx,
+  gravityPx,
+  PERCENT,
+  refractionPx,
+  saturationFactor,
+} from "../../lib/liquid-scale";
 import type { LiquidGlassOptions } from "../../lib/liquid-glass-options";
 import { useLiquidGlass } from "../../lib/use-liquid-glass";
 import { useEased } from "../../lib/use-eased";
@@ -32,10 +40,11 @@ import "./liquid-material.css";
 // ── Constants ─────────────────────────────
 
 const PREFIX = "liquid-material";
-const REFRACTION_DEFAULT = 40;
+// Every setting is a share, 0–100 (lib/liquid-scale turns each into what the glass is drawn with).
+const REFRACTION_DEFAULT = 50;
 const DISPERSION_DEFAULT = 30;
-const SATURATION_DEFAULT = 1.5;
-const ELASTICITY_DEFAULT = 0.6;
+const SATURATION_DEFAULT = 33;
+const ELASTICITY_DEFAULT = 60;
 const DEPTH_DEFAULT = 50;
 /** Frost, in percent (lib/liquid-scale): each material has its own. */
 const FROST_DEFAULT = { solid: 20, frosted: 52, glass: 20 } as const;
@@ -141,7 +150,7 @@ export function LiquidMaterial({
       <Sheet
         sheetRef={own}
         panesOf={panesOf}
-        merge={group ? gravity : 0}
+        merge={group ? gravityPx(gravity) : 0}
         material={material}
         settings={{ refraction, depth, dispersion, frost: matte, saturation, elasticity }}
       />
@@ -170,7 +179,7 @@ function Sheet({
   // Only Glass bends and splits colour; switching material eases them in or out.
   const glass = material === "glass";
   const refraction = useEased(
-    glass ? (settings.refraction ?? REFRACTION_DEFAULT) : 0,
+    glass ? refractionPx(settings.refraction ?? REFRACTION_DEFAULT) : 0,
     SWITCH_MS,
   );
   const dispersion = useEased(
@@ -187,15 +196,15 @@ function Sheet({
     material,
     refraction,
     dispersion,
-    saturation: settings.saturation ?? SATURATION_DEFAULT,
-    elasticity: settings.elasticity ?? ELASTICITY_DEFAULT,
+    saturation: saturationFactor(settings.saturation ?? SATURATION_DEFAULT),
+    elasticity: elasticityShare(settings.elasticity ?? ELASTICITY_DEFAULT),
     depth: depthShare(depth),
     blur: frostPx(settings.frost),
   };
   const surfaceRef = useRef<HTMLDivElement>(null);
   const lensRef = useRef<SVGFEImageElement>(null);
   const paintRef = useRef<HTMLCanvasElement>(null);
-  const { tier, size } = useLiquidGlass(sheetRef, panesOf, options, {
+  const { tier } = useLiquidGlass(sheetRef, panesOf, options, {
     prefix: PREFIX,
     surfaceRef,
     lensRef,
@@ -225,9 +234,6 @@ function Sheet({
       {lens ? (
         <LiquidFilter
           id={filterId}
-          width={size.width}
-          height={size.height}
-          bleed={bleed}
           lensRef={lensRef}
           refraction={options.refraction}
           dispersion={options.dispersion}

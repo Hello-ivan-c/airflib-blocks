@@ -1,0 +1,133 @@
+/*
+ * Input's leading icon (parts/leading): before the text, folding its room open and shut, and rising
+ * onto the outline with a floating label. A section of input.css, which holds the tokens.
+ */
+
+.input__leading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  inline-size: var(--input-leading-width, auto);
+
+  /* Lifted as the text beside it is, so the two sit on one middle. */
+  padding-block-end: calc(var(--input-text-lift) * 2);
+
+  /* Folds its room shut, but its blur reaches past the icon's edge uncut (where clip-margin is known). */
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  margin-inline-end: 10px;
+
+  /* In the outline's ink, as the eye is: the field's own lines, all one colour and weight. */
+  color: var(--input-line);
+  transform-origin: left center;
+  transition:
+    translate var(--input-fall),
+    scale var(--input-fall),
+    color var(--input-duration) var(--input-ease),
+    inline-size var(--input-footer) var(--input-ease),
+    margin-inline-end var(--input-footer) var(--input-ease),
+    opacity var(--input-footer) var(--input-ease),
+    filter var(--input-footer) var(--input-ease);
+}
+
+.input__leading-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* Switched on or off, the icon folds its room open or shut (from nothing to its measured width,
+   input.tsx) and fades through a blur, so the label beside it slides instead of jumping. Only an
+   icon switched on unfolds; one there from the first frame simply stands. */
+.input__leading[data-leaving] {
+  inline-size: 0;
+  margin-inline-end: 0;
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.input__leading[data-arriving] {
+  animation: input-leading-in var(--input-footer) var(--input-ease);
+}
+
+@keyframes input-leading-in {
+  from {
+    inline-size: 0;
+    margin-inline-end: 0;
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+
+.input__leading :is(path, rect, circle, line, polyline, ellipse) {
+  stroke-width: var(--input-rest-stroke);
+}
+
+.input__leading:dir(rtl) {
+  transform-origin: right center;
+}
+
+.input[data-label-style="float"][data-focused] .input__leading {
+  color: var(--input-text);
+}
+
+/* A wrong field's icon takes its colour, with the outline and the label. */
+.input[data-label-style][data-invalid] .input__leading {
+  color: var(--input-error);
+}
+
+/* A floating label takes its icon with it: up onto the outline, as small, its middle on the line. */
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__leading,
+.input[data-label-style="float"]:has(.input__control:autofill) .input__leading {
+  translate: 0 calc(var(--input-height) / -2);
+  scale: var(--input-label-scale);
+
+  /* Risen it still folds open or shut as the resting icon does. */
+  transition:
+    translate var(--input-rise),
+    scale var(--input-shrink),
+    color var(--input-duration) var(--input-ease),
+    inline-size var(--input-footer) var(--input-ease),
+    margin-inline-end var(--input-footer) var(--input-ease),
+    opacity var(--input-footer) var(--input-ease),
+    filter var(--input-footer) var(--input-ease);
+}
+
+.input[data-label-style="float"]:is([data-focused], [data-filled])
+  .input__leading
+  :is(path, rect, circle, line, polyline, ellipse),
+.input[data-label-style="float"]:has(.input__control:autofill)
+  .input__leading
+  :is(path, rect, circle, line, polyline, ellipse) {
+  stroke-width: var(--input-risen-stroke);
+}
+
+/* Once a floating label has taken its icon up onto the outline, the icon's room in the field is
+   empty: the text starts at the field's inset, under the icon, not indented past where it was. A
+   phone number's code comes first there, the number after it. */
+.input[data-leading][data-label-style="float"]:is([data-focused], [data-filled])
+  .input__control,
+.input[data-leading][data-label-style="float"]:has(.input__control:autofill)
+  .input__control {
+  margin-inline-start: calc(
+    -1 * var(--input-label-shift, 0px) - var(--input-control-room)
+  );
+  inline-size: calc(100% + var(--input-label-shift, 0px) + var(--input-control-room));
+}
+
+.input[data-leading][data-label-style="float"]:is([data-focused], [data-filled])
+  .input__dial,
+.input[data-leading][data-label-style="float"]:has(.input__control:autofill)
+  .input__dial {
+  inset-inline-start: calc(-1 * var(--input-label-shift, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input__leading {
+    transition: none;
+  }
+
+  .input__leading[data-arriving] {
+    animation: none;
+  }
+}

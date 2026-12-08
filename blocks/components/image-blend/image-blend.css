@@ -1,0 +1,56 @@
+/*
+ * Image blend. The root is the sheet the pictures flow on; each `__image` is a box placed inside it.
+ * `__paint`, drawn by the graphics card, holds every picture, the necks between them and the rim of
+ * light. Where it cannot draw them (no WebGL, a picture from another site without CORS), the root's
+ * `data-images` says `plain` and each picture shows as its box's background.
+ */
+
+/* A number, so the rim light can ease. */
+@property --image-blend-rim {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.image-blend {
+  /* ── Tokens: what a customer sets, through the block's style ── */
+
+  /* Corner of every image, in px; an image's radius prop sets its own. */
+  --image-blend-radius: 28px;
+
+  /* Strength of the rim of light, 0–1. */
+  --image-blend-rim: 0.5;
+
+  /* Hairline along the edge, so a pale picture never melts into the page. */
+  --image-blend-outline: rgb(0 0 0 / 10%);
+
+  /* ── Internals: the block's own workings, not for setting ── */
+
+  /* No veil: the pictures cover the glass whole. */
+  --image-blend-tint: transparent;
+
+  /* An image's picture, from its src: shown as its background only where it cannot be drawn. */
+  --image-blend-image: none;
+
+  /* Its own stacking context, so the paint lies under the images' content, never under the page. */
+  position: relative;
+  z-index: 0;
+}
+
+.image-blend__paint {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.image-blend__image {
+  border-radius: var(--image-blend-radius);
+}
+
+/* Where the graphics card cannot draw the pictures, each is its box's plain background. */
+.image-blend[data-images="plain"] .image-blend__image {
+  background: var(--image-blend-image) center / cover no-repeat;
+}

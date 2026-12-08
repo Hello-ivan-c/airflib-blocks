@@ -17,6 +17,38 @@ describe("SearchButton", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
   });
 
+  it("parts the round button from the field later, or at once with motion reduced", () => {
+    vi.useFakeTimers();
+    const { container, unmount } = render(<SearchButton defaultOpen />);
+    const root = container.firstElementChild;
+    expect(root).not.toHaveAttribute("data-parted");
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(root).toHaveAttribute("data-parted");
+    unmount();
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const reduced = render(<SearchButton defaultOpen />);
+    expect(reduced.container.firstElementChild).toHaveAttribute("data-parted");
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("keeps password managers out of its field: a search is no sign-in", () => {
+    render(<SearchButton defaultOpen />);
+
+    const field = screen.getByRole("searchbox");
+    expect(field).toHaveAttribute("data-lpignore", "true");
+    expect(field).toHaveAttribute("data-1p-ignore", "true");
+    expect(field).toHaveAttribute("data-bwignore", "true");
+    expect(field).toHaveAttribute("data-form-type", "other");
+  });
+
   it("merges className and forwards other props to the root", () => {
     render(<SearchButton className="custom" data-testid="root" />);
 
@@ -82,7 +114,7 @@ describe("SearchButton", () => {
       expect(field).toHaveAttribute("data-leaving");
 
       act(() => {
-        vi.advanceTimersByTime(280);
+        vi.advanceTimersByTime(230);
       });
 
       expect(field).toHaveValue("");

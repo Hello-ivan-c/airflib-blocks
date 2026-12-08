@@ -9,7 +9,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { CSSVariables } from "../../lib/css-variables";
+import { NO_PASSWORD_MANAGER } from "../../lib/no-password-manager";
 import { useCling } from "../../lib/use-cling";
+import { useReducedMotion } from "../../lib/use-reduced-motion";
 import { useControllable } from "../../lib/use-controllable";
 import { playPressSound, useSound } from "../../lib/use-sound";
 import type { SearchButtonProps } from "./search-button.types";
@@ -22,9 +24,9 @@ const PREFIX = "search-button";
  * The field has grown most of its way by now, and the round button starts to part from it. The
  * stylesheet's `--search-button-part-after` is the same wait, for the field's own end.
  */
-const PART_AFTER_MS = 240;
+const PART_AFTER_MS = 190;
 /** How long the typed text takes to dissolve as it is put away (the stylesheet's `--search-button-erase`). */
-const ERASE_MS = 280;
+const ERASE_MS = 230;
 
 // ── Component ─────────────────────────────
 
@@ -64,7 +66,9 @@ export function SearchButton({
   const islandRef = useRef<HTMLDivElement>(null);
   const neckRef = useRef<HTMLSpanElement>(null);
 
-  const parted = useLater(open, PART_AFTER_MS);
+  // With motion reduced the field stands open at once, so the round button is there with it.
+  const reduced = useReducedMotion();
+  const parted = useLater(open, reduced ? 0 : PART_AFTER_MS);
   const cling = useCling({ field: fieldRef, button: islandRef, neck: neckRef }, parted);
 
   // Your sound here: each `useSound` plays what lib/use-sound's `YOUR_SOUND` does.
@@ -130,6 +134,7 @@ export function SearchButton({
               type="search"
               enterKeyHint="search"
               autoComplete="off"
+              {...NO_PASSWORD_MANAGER}
               aria-label={labels.field ?? "Search"}
               aria-hidden={open ? undefined : true}
               tabIndex={open ? undefined : -1}
@@ -204,11 +209,11 @@ function useLeavingText(open: boolean, text: string): string | null {
   return leaving;
 }
 
-/** True once `on` has held for `afterMs`, and false the moment it ends. */
+/** True once `on` has held for `afterMs` (at once for 0), and false the moment it ends. */
 function useLater(on: boolean, afterMs: number): boolean {
   const [late, setLate] = useState(false);
   useEffect(() => {
-    if (!on) return undefined;
+    if (!on || afterMs === 0) return undefined;
     const timer = window.setTimeout(() => {
       setLate(true);
     }, afterMs);
@@ -217,5 +222,5 @@ function useLater(on: boolean, afterMs: number): boolean {
       setLate(false);
     };
   }, [on, afterMs]);
-  return on && late;
+  return on && (late || afterMs === 0);
 }

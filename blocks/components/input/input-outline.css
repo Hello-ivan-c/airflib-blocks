@@ -1,0 +1,125 @@
+/*
+ * Input's outline (parts/outline): the line round the box, and the gap it parts for a risen label.
+ * A section of input.css, which holds the tokens these rules read.
+ */
+
+/* The outline lies over the box, its top line through the middle of the legend, which is half
+   above the box: so the line runs along the box's top edge, and breaks where the legend stands. */
+.input__outline {
+  --input-edge: var(--input-outline-width);
+  --input-outline: var(--input-line);
+
+  position: absolute;
+  inset: calc(var(--input-notch-tall, 10px) / -2) 0 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: calc(var(--input-inset) - var(--input-notch-room) - var(--input-edge));
+  border: var(--input-edge) solid var(--input-outline);
+  border-radius: var(--input-radius);
+  pointer-events: none;
+  transition: border-color var(--input-outline-cool);
+}
+
+/* Focus: the line takes the field's full ink, as across airflib, never a browser blue; it keeps
+   its 2px (the ring's width), and the padding gives back what the line takes, so the gap stays
+   under the label. */
+.input[data-focused] .input__outline {
+  --input-edge: var(--input-ring);
+  --input-outline: var(--input-text);
+
+  transition: border-color var(--input-outline-warm);
+}
+
+.input[data-invalid] .input__outline {
+  --input-outline: var(--input-error);
+}
+
+/* The gap is the label's words at the risen size (and its icon, which rises with it), over where
+   they rise: after whatever stands before the slot. Closed it is no width at all; it opens as the label arrives,
+   and shuts the moment it leaves, so no empty gap hangs over a falling label. */
+.input__notch {
+  position: relative;
+  display: block;
+  float: unset;
+  inline-size: auto;
+  max-inline-size: 0.01px;
+  margin-inline-start: var(--input-label-shift, 0);
+
+  /* Taller where the gap begins down a round corner (parts/outline), so the line there is cut on
+     its side, where its round end sits, never from below. */
+  block-size: var(--input-notch-tall, 10px);
+  padding: 0;
+  overflow: hidden;
+  font-size: calc(var(--input-type) * var(--input-label-scale));
+  font-weight: var(--input-risen-weight);
+  letter-spacing: -0.022em;
+  white-space: nowrap;
+  visibility: hidden;
+  transition: none;
+}
+
+.input[data-leading] .input__notch {
+  margin-inline-start: 0;
+}
+
+.input__notch > span {
+  display: inline-block;
+  padding-inline: var(--input-notch-room);
+}
+
+/* The outline ends round where it parts for the label, as a drawn line does, not cut square: a dot
+   the line's width centred on each end of the gap, the half inside it showing, as far down as the
+   line is there (parts/outline measures how far down the corner's curve). */
+.input__notch::before,
+.input__notch::after {
+  position: absolute;
+  top: 50%;
+  inline-size: var(--input-edge);
+  block-size: var(--input-edge);
+  border-radius: 50%;
+  background: var(--input-outline);
+  content: "";
+  visibility: visible;
+  transition: background-color var(--input-duration) var(--input-ease);
+}
+
+/* Measured from the left, as offsets are, in either direction. */
+.input__notch::before {
+  left: 0;
+  translate: -50% calc(-50% + var(--input-cap-start-drop, 0px));
+}
+
+.input__notch::after {
+  right: 0;
+  translate: 50% calc(-50% + var(--input-cap-end-drop, 0px));
+}
+
+/* With an icon, the gap before it is the room plus the icon's own margin inside its box: the gap
+   after the words grows to match, so the line parts evenly around the icon and words as one. */
+.input[data-leading] .input__notch > span {
+  padding-inline: calc(
+      var(--input-notch-room) + var(--input-label-shift, 0px) * var(--input-label-scale) -
+        min(
+          var(--input-risen-tighten),
+          var(--input-label-shift, 0px) * var(--input-label-scale)
+        )
+    )
+    calc(
+      var(--input-notch-room) +
+        min(var(--input-notch-room) / 2, var(--input-label-shift, 0px))
+    );
+}
+
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__notch,
+.input[data-label-style="float"]:has(.input__control:autofill) .input__notch {
+  max-inline-size: 100%;
+  transition: max-inline-size var(--input-notch-open) var(--input-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input__outline,
+  .input__notch {
+    transition: none;
+  }
+}

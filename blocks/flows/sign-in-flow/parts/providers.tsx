@@ -6,11 +6,17 @@
  */
 "use client";
 
+import type { ComponentType } from "react";
+
 import type { AuthPress } from "../../../lib/use-auth-sounds";
 import { ProviderMark } from "../../../lib/provider-marks";
 import type { ProviderSignIn } from "../../../lib/use-provider-sign-in";
 import { WaitCheck } from "../../../lib/wait-check";
-import type { SignInFlowLabels, SignInFlowProvider } from "../sign-in-flow.types";
+import type {
+  SignInFlowButtonProps,
+  SignInFlowLabels,
+  SignInFlowProvider,
+} from "../sign-in-flow.types";
 
 // ── Constants ─────────────────────────────
 
@@ -19,6 +25,8 @@ const PREFIX = "sign-in-flow";
 // ── Part ──────────────────────────────────
 
 interface SignInFlowProvidersProps {
+  /** Yours, or the flow's own. */
+  Button: ComponentType<SignInFlowButtonProps>;
   providers: readonly SignInFlowProvider[];
   /** Which is opening, which has opened, and why the last one did not. */
   signIn: ProviderSignIn<SignInFlowProvider>;
@@ -31,6 +39,7 @@ interface SignInFlowProvidersProps {
 }
 
 export function SignInFlowProviders({
+  Button,
   providers,
   signIn,
   resting,
@@ -52,34 +61,47 @@ export function SignInFlowProviders({
         {each.map((provider) => {
           const current = opening === provider || opened === provider;
           return (
-            <button
+            // The flow's own cell fades a provider that waits on another: any button does.
+            <div
               key={provider}
-              className={`${PREFIX}__provider`}
-              type="button"
-              data-provider={provider}
-              // While one opens, all stay focusable (the keyboard keeps its place) and ignore presses.
-              aria-disabled={resting ? true : undefined}
-              aria-busy={opening === provider ? true : undefined}
-              data-current={current ? "" : undefined}
-              data-wait={current ? "" : undefined}
-              onClick={() => {
-                signIn.open(provider);
-              }}
-              {...press}
+              className={`${PREFIX}__provider-cell`}
+              data-held={resting && !current ? "" : undefined}
             >
-              {/* The mark and what stands in for it while the provider opens share one place. */}
-              <span className={`${PREFIX}__glyph`}>
-                <ProviderMark provider={provider} className={`${PREFIX}__mark`} />
-                <WaitCheck
-                  prefix={PREFIX}
-                  state={
-                    opening === provider ? "spin" : opened === provider ? "done" : "rest"
-                  }
-                  onLanding={onLanding}
-                />
-              </span>
-              <span className={`${PREFIX}__provider-label`}>{text[provider]}</span>
-            </button>
+              <Button
+                kind="provider"
+                type="button"
+                // While one opens, all stay focusable (the keyboard keeps its place) and ignore presses.
+                aria-disabled={resting ? true : undefined}
+                aria-busy={opening === provider ? true : undefined}
+                onClick={() => {
+                  signIn.open(provider);
+                }}
+                {...press}
+              >
+                <span
+                  className={`${PREFIX}__inside`}
+                  data-provider={provider}
+                  data-wait={current ? "" : undefined}
+                >
+                  {/* The mark and what stands in for it while the provider opens share one place. */}
+                  <span className={`${PREFIX}__glyph`}>
+                    <ProviderMark provider={provider} className={`${PREFIX}__mark`} />
+                    <WaitCheck
+                      prefix={PREFIX}
+                      state={
+                        opening === provider
+                          ? "spin"
+                          : opened === provider
+                            ? "done"
+                            : "rest"
+                      }
+                      onLanding={onLanding}
+                    />
+                  </span>
+                  <span className={`${PREFIX}__provider-label`}>{text[provider]}</span>
+                </span>
+              </Button>
+            </div>
           );
         })}
       </div>

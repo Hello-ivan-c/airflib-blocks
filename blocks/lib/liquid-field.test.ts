@@ -5,6 +5,13 @@ import { type GlassPane, paneDistance, sheetDistance } from "./liquid-shape";
 
 const RGBA = 4;
 const square = (x: number): GlassPane => ({ x, y: 0, width: 20, height: 20, radius: 4 });
+/** A sheet pixel's first byte in a map that holds only the area round its panes; NaN outside it. */
+const at = (maps: ReturnType<typeof glassMaps>, col: number, row: number) => {
+  const c = col - maps.left;
+  const r = row - maps.top;
+  const inside = c >= 0 && r >= 0 && c < maps.width && r < maps.height;
+  return inside ? (r * maps.width + c) * RGBA : Number.NaN;
+};
 
 describe("liquid field", () => {
   it("measures a rounded rectangle: negative inside, zero on the edge, positive outside", () => {
@@ -38,10 +45,12 @@ describe("liquid field", () => {
       merge: 0,
       depth: 8,
     });
-    const pixel = (col: number, row: number) => (row * maps.width + col) * RGBA;
+    const pixel = (col: number, row: number) => at(maps, col, row);
 
     expect(maps.lens[pixel(20, 10) + 3]).toBe(255);
-    expect(maps.lens[pixel(55, 10) + 3]).toBe(0);
+    expect(maps.lens[pixel(55, 10) + 3] ?? 0).toBe(0);
+    // Only the area round the pane is drawn: the empty sheet past it is no part of the map.
+    expect(maps.width).toBeLessThan(60);
     // Near the right edge the lens looks further right: red above the middle.
     expect(maps.lens[pixel(38, 10)]).toBeGreaterThan(128);
     // In the middle it looks straight through.
@@ -61,8 +70,7 @@ describe("liquid field", () => {
       merge: 10,
       depth: 12,
     });
-    const red = (col: number, row: number) =>
-      maps.lens[(row * maps.width + col) * RGBA] ?? 128;
+    const red = (col: number, row: number) => maps.lens[at(maps, col, row)] ?? 128;
 
     // Across the middle column, the sideways bend never jumps from one side to the other.
     for (let row = 1; row < 30; row++) {
@@ -76,8 +84,7 @@ describe("liquid field", () => {
     const options = { width: 130, height: 30, scale: 1, merge: 0, depth: 15 };
     const calm = glassMaps([drop, bar], options);
     const held = glassMaps([{ ...drop, press: 1 }, bar], options);
-    const red = (maps: typeof calm, col: number) =>
-      maps.lens[(15 * maps.width + col) * RGBA];
+    const red = (maps: typeof calm, col: number) => maps.lens[at(maps, col, 15)];
 
     // Inside the drop the bend changes; inside the bar not at all.
     expect(red(held, 8)).not.toBe(red(calm, 8));

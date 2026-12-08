@@ -1,0 +1,86 @@
+/*
+ * Input's label: above the field, or resting in it and rising onto the outline. A section of
+ * input.css, which holds the tokens.
+ */
+
+.input__label {
+  margin-block-end: 6px;
+  color: var(--input-text);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.input__required {
+  margin-inline-start: 2px;
+  color: var(--input-muted);
+}
+
+/* At rest the label stands in the middle of the slot, where the text will go; it lets presses through. */
+.input[data-label-style="float"] .input__label {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  color: var(--input-muted);
+  font-size: var(--input-type);
+  font-weight: var(--input-weight);
+  line-height: var(--input-label-line);
+  letter-spacing: -0.022em;
+  margin-block-end: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform-origin: top left;
+  translate: 0
+    calc((var(--input-height) - var(--input-label-line)) / 2 - var(--input-text-lift));
+  pointer-events: none;
+  transition:
+    translate var(--input-label-move, var(--input-fall)),
+    scale var(--input-fall),
+    color var(--input-duration) var(--input-ease);
+}
+
+.input[data-label-style="float"] .input__label:dir(rtl) {
+  transform-origin: top right;
+}
+
+.input[data-label-style="float"][data-focused] .input__label {
+  color: var(--input-text);
+}
+
+.input[data-label-style="float"][data-invalid] .input__label {
+  color: var(--input-error);
+}
+
+/* Focused or filled, the label rises straight up, smaller, its middle on the outline, in the gap
+   that opens there. With an icon the two rise as one row, shrinking towards the field's edge, so
+   the label closes up on its smaller icon. A browser's autofill fills the field before any script
+   hears of it, so `:autofill` raises it too. */
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__label,
+.input[data-label-style="float"]:has(.input__control:autofill) .input__label {
+  translate: calc(-1 * var(--input-label-close, 0px))
+    calc(var(--input-label-line) * var(--input-label-scale) / -2);
+  scale: var(--input-label-scale);
+  font-weight: var(--input-risen-weight);
+  transition:
+    translate var(--input-label-move, var(--input-rise)),
+    scale var(--input-shrink),
+    color var(--input-duration) var(--input-ease);
+}
+
+.input[data-label-style="float"]:is([data-focused], [data-filled]) .input__label:dir(rtl),
+.input[data-label-style="float"]:has(.input__control:autofill) .input__label:dir(rtl) {
+  translate: var(--input-label-close, 0)
+    calc(var(--input-label-line) * var(--input-label-scale) / -2);
+}
+
+/* A placeholder would sit under the resting label: it shows once the label has risen. */
+.input[data-label-style="float"]:not([data-focused]) .input__control::placeholder {
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input__label {
+    transition: none;
+  }
+}

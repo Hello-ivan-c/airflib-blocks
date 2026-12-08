@@ -1,0 +1,44 @@
+/*
+ * Input's wipe: the text rubbed out from its end when the field is cleared. A section of input.css,
+ * imported after the control's and the reveal's, whose fades it takes over while it runs.
+ */
+
+/* The cross wipes the text away from its end (right to left, or left to right in a right-to-left
+   page): the words dissolve, softening, as if rubbed out, before the field empties (input.tsx
+   waits as long). */
+@property --input-wipe {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.input__control[data-erasing] {
+  caret-color: transparent;
+  mask-image: linear-gradient(
+    to left,
+    transparent var(--input-wipe),
+    #000 calc(var(--input-wipe) + 30%)
+  );
+  animation: input-erase var(--input-erase) cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+.input__control[data-erasing]:dir(rtl) {
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--input-wipe),
+    #000 calc(var(--input-wipe) + 30%)
+  );
+}
+
+@keyframes input-erase {
+  from {
+    --input-wipe: -30%;
+  }
+
+  to {
+    --input-wipe: 100%;
+
+    filter: blur(3px);
+    opacity: 0.4;
+  }
+}

@@ -1,0 +1,96 @@
+/*
+ * Input's dialling code (parts/dial), on a phone number: the code before the number, and the
+ * grouping laid over the empty field after it. A section of input.css, which holds the tokens.
+ */
+
+/* Focused or filled, a phone number shows its code before the number (parts/dial). */
+.input:is([data-focused], [data-filled]):has(.input__dial),
+.input:has(.input__control:autofill):has(.input__dial) {
+  --input-dial-on: 1;
+}
+
+/* A phone number's code width (parts/dial): registered, so another country's code eases its room
+   and the grouping after it to the new width together, while nothing else about them moves. */
+@property --input-dial-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* A phone number's code stands before it as part of it, in the number's own type, lifted as the
+   text is. Laid over the field, the input's own text moved past it by padding, so the input itself
+   never moves or narrows (a password manager's icon keeps its place). At rest the field says only
+   its name; focused or filled the code fades up, a beat after the label has started up, and fades
+   out quickly as it comes back down. Only its opacity moves, so a phone keeps up. */
+.input__dial {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  padding-block-end: calc(var(--input-text-lift) * 2);
+  color: var(--input-text);
+  font-size: var(--input-type);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--input-weight);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+
+  /* Leaving, it stays where it stood until it has faded, never sliding on the way out. */
+  transition:
+    opacity var(--input-beside-out),
+    inset-inline-start 0s var(--input-beside-out-time);
+}
+
+/* A phone number's grouping, laid over the empty field after its code in the number's own type:
+   shown only while the field is focused and empty, it changes as the code does, through a blur,
+   when another country is picked. */
+.input__mask {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--input-dial-width, 0px) + 0.3em);
+  display: flex;
+  align-items: center;
+  padding-block-end: calc(var(--input-text-lift) * 2);
+  color: var(--input-placeholder);
+  font-size: var(--input-type);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--input-weight);
+  letter-spacing: 0.01em;
+  white-space: pre;
+  opacity: 0;
+  pointer-events: none;
+
+  /* Leaving, it stays where it stood until it has faded, never sliding on the way out. */
+  transition:
+    opacity var(--input-beside-out),
+    inset-inline-start 0s var(--input-beside-out-time);
+}
+
+.input[data-focused]:not([data-filled]) .input__mask {
+  opacity: 1;
+  transition:
+    opacity var(--input-beside-in),
+    inset-inline-start 0s;
+}
+
+.input[data-leading][data-label-style="float"][data-focused] .input__mask {
+  inset-inline-start: calc(
+    var(--input-dial-width, 0px) + 0.3em - var(--input-label-shift, 0px)
+  );
+}
+
+.input:is([data-focused], [data-filled]) .input__dial,
+.input:has(.input__control:autofill) .input__dial {
+  opacity: 1;
+  transition:
+    opacity var(--input-beside-in),
+    inset-inline-start 0s;
+}
+
+/* The code's line is as wide as its words, so its width can be measured (parts/dial). */
+.input__dial .input__note-line {
+  inline-size: max-content;
+}

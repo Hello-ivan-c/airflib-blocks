@@ -106,11 +106,11 @@ export interface InputBaseProps extends Omit<
   disabled?: boolean;
   /** Light or dark paint. It does not follow the page theme. @default "light" */
   tone?: InputTone;
-  /** Corner radius of the field, in pixels. Inside a flow, the flow's radius applies until this is set. @default 20 */
+  /** Corner radius of the field, in pixels. Left out, the shared `--airflib-radius` applies wherever your page or a flow sets it, and 20 where nothing does. @default 20 */
   radius?: number;
   /** Height of the field: `"md"` 56px, `"lg"` 64px. @default "md" */
   size?: InputSize;
-  /** Your own sounds (`lib/use-sound`, silent as shipped): clear, eye, country picker. @default true */
+  /** Your own sounds (`lib/use-sound`, silent as shipped): the tap into the field, clear, eye, country picker. @default true */
   sound?: boolean;
   /** Words to say instead of the English defaults, any subset. @default English */
   labels?: Partial<InputLabels>;

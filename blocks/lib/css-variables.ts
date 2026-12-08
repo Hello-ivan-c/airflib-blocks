@@ -6,13 +6,13 @@
 
 import type { CSSProperties } from "react";
 
-/** A `style` object that also accepts custom properties such as `--card-browse-radius`. */
+/** A `style` object that also accepts custom properties such as `--card-stack-radius`. */
 export type CSSVariables = CSSProperties &
   Partial<Record<`--${string}`, string | number>>;
 
 /**
  * A block's `style` prop: any React style, or one with the block's CSS tokens written straight in
- * (`style={{ "--card-browse-stack-height": "300px" }}`), with no cast either way.
+ * (`style={{ "--card-stack-height": "300px" }}`), with no cast either way.
  */
 export type BlockStyle = CSSProperties | CSSVariables;
 

@@ -28,13 +28,13 @@
   --search-button-gap: 8px;
 
   /* It grows, and only then parts; put away, the two run into one, and only then it shrinks. */
-  --search-button-grow: 420ms;
-  --search-button-part: 300ms;
-  --search-button-part-after: 240ms;
-  --search-button-rejoin: 200ms;
+  --search-button-grow: 340ms;
+  --search-button-part: 250ms;
+  --search-button-part-after: 190ms;
+  --search-button-rejoin: 160ms;
 
   /* How long the typed text takes to dissolve as it is put away (search-button.tsx's ERASE_MS). */
-  --search-button-erase: 280ms;
+  --search-button-erase: 230ms;
   --search-button-ease: var(--airflib-ease-soft, cubic-bezier(0.2, 0.8, 0.2, 1));
 
   /* How far the fill the neck is cut from reaches past the two. */
@@ -244,7 +244,7 @@
 .search-button[data-state="open"] .search-button__input {
   opacity: 1;
   pointer-events: auto;
-  transition: opacity 240ms ease 160ms;
+  transition: opacity 200ms ease 130ms;
 }
 
 /*

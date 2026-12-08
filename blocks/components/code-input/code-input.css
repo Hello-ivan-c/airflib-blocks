@@ -30,11 +30,19 @@
   /* Fill of an empty or filled box; follows the tone. */
   --code-input-box: var(--code-input-tone-box);
 
-  /* Colour of the characters, "Confirmed" and "send again"; follows the tone. */
-  --code-input-text: var(--code-input-tone-text);
+  /* Colour of the characters, "Confirmed" and "send again"; follows --airflib-text.
+     Without the shared token it follows the tone. */
+  --code-input-text: var(--airflib-text, var(--code-input-tone-text));
 
-  /* Colour of the countdown, and of the characters while the code is checked; follows the tone. */
-  --code-input-muted: var(--code-input-tone-muted);
+  /* Colour of the countdown, and of the characters while the code is checked.
+     It follows --airflib-text-muted, else the tone. */
+  --code-input-muted: var(--airflib-text-muted, var(--code-input-tone-muted));
+
+  /* Size of the countdown and "send again". */
+  --code-input-type: 15px;
+
+  /* Weight of "send again". */
+  --code-input-action-weight: 600;
 
   /* Colour of a wrong code's characters; follows the tone. */
   --code-input-error: var(--code-input-tone-error);
@@ -712,7 +720,7 @@
 .code-input-resend__wait {
   margin: 0;
   color: var(--code-input-muted);
-  font-size: 15px;
+  font-size: var(--code-input-type);
 }
 
 .code-input-resend__time {
@@ -730,8 +738,8 @@
   background: transparent;
   color: var(--code-input-text);
   font: inherit;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--code-input-type);
+  font-weight: var(--code-input-action-weight);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;

@@ -15,7 +15,7 @@ interface Press {
   detail?: number;
 }
 
-/** The same press sound as Card browse: a deep, dull tick, as through wool. */
+/** The same press sound as Card stack: a deep, dull tick, as through wool. */
 const FIELD_SOUND = {
   muffle: 0.3,
   durationMs: 10,

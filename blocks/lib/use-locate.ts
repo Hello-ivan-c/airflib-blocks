@@ -10,10 +10,18 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { PIN_WHOLE_BY_MS } from "./locate-glyph";
+
 export type LocatePhase = "idle" | "locating" | "found" | "failed" | "denied";
 
-/** How long `found` stays on show before the glyph turns back. */
-const FOUND_HOLD_MS = 1300;
+/** Once the pin is whole it is left to be seen, still, for this long: a calm beat, not a flash. */
+const PIN_SEEN_MS = 700;
+/**
+ * How long `found` stays on show before the glyph turns back: until the pin is whole, however the
+ * arrow was swinging when the answer came, and then the beat it is seen for. By then the tile
+ * under it has come to rest too.
+ */
+const FOUND_HOLD_MS = PIN_WHOLE_BY_MS + PIN_SEEN_MS;
 /** A failure stays long enough to be read. */
 const FAILED_HOLD_MS = 3200;
 

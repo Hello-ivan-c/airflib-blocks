@@ -1,7 +1,7 @@
 /**
  * cardFace: how one photo card looks: its photo, title and line, and the custom properties that
  * colour it. Shared by every block that draws such cards; each passes its own class prefix, so
- * the markup carries that block's names (`card-browse-stack__photo`, `card-browse-row__photo`).
+ * the markup carries that block's names (`card-stack__photo`, `stories-slider__photo`).
  * Docs: https://airflib.com/docs/lib#card-face
  */
 
@@ -15,15 +15,13 @@ import { cssUrl } from "./css-variables";
  * lightness (OKLCH L): near-black on a light colour, near-white on a dark one, from any CSS colour.
  * Past 0.65 white text loses legibility on the wash; the clamp keeps both inks off pure black and white.
  */
-const INK_FROM_ACCENT = (accent: string, alpha: string) =>
-  `oklch(from ${accent} clamp(0.2, (0.65 - l) * 1000, 0.97) 0 0 / ${alpha})`;
-const TEXT_ALPHA = "100%";
-const MUTED_ALPHA = "78%";
+const INK_FROM_ACCENT = (accent: string) =>
+  `oklch(from ${accent} clamp(0.2, (0.65 - l) * 1000, 0.97) 0 0)`;
 
 /**
  * The accent (given, or sampled and passed in `accents` by id) of a face, as the block's own
  * custom properties: `--<prefix>-accent`, and for a card with no photo the ink its text needs on
- * that accent, `--<prefix>-ink` and `--<prefix>-ink-muted`: a fallback only, so a
+ * that accent, `--<prefix>-ink`, for its title and its line alike: a fallback only, so a
  * `--<prefix>-text` the customer sets always wins. The photo is not one of them (CardContent).
  */
 export function faceStyle(
@@ -34,12 +32,7 @@ export function faceStyle(
   const accent = face.accent ?? accents[face.id];
   return {
     ...(accent ? { [`--${prefix}-accent`]: accent } : {}),
-    ...(accent && !face.image
-      ? {
-          [`--${prefix}-ink`]: INK_FROM_ACCENT(accent, TEXT_ALPHA),
-          [`--${prefix}-ink-muted`]: INK_FROM_ACCENT(accent, MUTED_ALPHA),
-        }
-      : {}),
+    ...(accent && !face.image ? { [`--${prefix}-ink`]: INK_FROM_ACCENT(accent) } : {}),
   };
 }
 

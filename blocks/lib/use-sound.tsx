@@ -38,6 +38,7 @@ export const SoundContext = createContext<SoundPlayer | null>(YOUR_SOUND);
  * Switch: `on` / `muffle` / `durationMs` / `gain` / `playbackRate` (pitch thins the flip).
  * Segment: `index` (0…1 along the row) / `muffle` / `durationMs` / `gain`.
  * Swipe: `muffle` / `durationMs` / `gain` / `playbackRate` — card fling release.
+ * Any: `pan` (−1 left → 1 right) places it, so a run of sounds can travel.
  * Pass runtime options to override hook defaults (e.g. live `fill` while dragging).
  */
 export function useSound(
@@ -56,6 +57,7 @@ export function useSound(
   const durationMs = options?.durationMs;
   const gain = options?.gain;
   const playbackRate = options?.playbackRate;
+  const pan = options?.pan;
   return useCallback(
     (runtime?: TapOptions) => {
       if (player === null) return;
@@ -68,10 +70,11 @@ export function useSound(
       if (durationMs !== undefined) next.durationMs = durationMs;
       if (gain !== undefined) next.gain = gain;
       if (playbackRate !== undefined) next.playbackRate = playbackRate;
+      if (pan !== undefined) next.pan = pan;
       if (runtime) Object.assign(next, runtime);
       player.play(name, next);
     },
-    [player, name, muffle, cancel, fill, on, index, durationMs, gain, playbackRate],
+    [player, name, muffle, cancel, fill, on, index, durationMs, gain, playbackRate, pan],
   );
 }
 

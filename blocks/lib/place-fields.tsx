@@ -12,6 +12,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { NO_PASSWORD_MANAGER } from "./no-password-manager";
 import { PlaceClose } from "./place-close";
 import { BackIcon, SearchIcon } from "./place-icons";
 import type { PlaceLabels } from "./place-labels";
@@ -211,6 +212,7 @@ export function PlaceFields(props: PlaceFieldsProps) {
                     placeholder={field.label}
                     enterKeyHint="search"
                     autoComplete="off"
+                    {...NO_PASSWORD_MANAGER}
                     onPointerDown={onPress}
                     onFocus={() => {
                       onFieldFocus(field.id);
